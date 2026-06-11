@@ -16,6 +16,8 @@ class Weapon(Entity):
 
     def update(self):
         self._cooldown = max(0.0, self._cooldown - time.dt)
+        if not self.player.enabled or self.player.is_dead:
+            return
         if mouse.left and self._cooldown <= 0:
             self.fire()
             self._cooldown = self.fire_interval
