@@ -2,8 +2,10 @@
 
 A. 작업 1 회귀: 탄환 풀, 충돌 반환, 대시, 피격 인터페이스
 B. 작업 2 유닛: 보스 HP 공식, 패턴 스케줄러/텔레그래프, 점액 슬로우, 분열
+E. 작업 4 유닛: 아레나 변형/장애물, 보스 10종 패턴 루프, 약화/소환물 정리
 D. 작업 3 유닛: 경제(적립/페널티/정산/전환), 저장 시스템
-C. 통합 흐름: 메뉴 → 전투 → 탈출/처치/사망 → 상점 → 정산 → 영구 상점
+C. 통합 흐름: 메뉴/튜토리얼 → 전투(랜덤 보스) → 탈출/처치/사망 → 상점
+   → 정산 → 영구 상점 → 일시정지 메뉴
 
 GUI 없는 환경에서 `python smoke_test.py`로 실행.
 """
@@ -161,6 +163,72 @@ def phase_b_boss_units(app, arena, player, pool):
     print('B: 작업 2 유닛 통과')
 
 
+def phase_e_boss_roster(app, arena, player, pool):
+    """작업 4 유닛: 아레나 변형/장애물 + 보스 10종이 패턴 사이클을 도는지."""
+    from ursina import destroy as _destroy
+    from bosses import BOSS_ROSTER
+    from bosses.common import horizontal_distance
+
+    assert len(set(BOSS_ROSTER)) == config.STAGE_COUNT == 10
+
+    # 원형 아레나: 반지름 클램프 + 경계 충돌
+    arena.configure('circle')
+    point = arena.clamp_inside(Vec3(50, 0, 0), config.PLAYER_RADIUS)
+    assert math.sqrt(point.x ** 2 + point.z ** 2) <= arena.inner_half
+    assert arena.blocks_sphere(Vec3(arena.inner_half - 0.05, 1, 0), 0.15)
+    arena.configure('square')
+
+    # 장애물: 개수 범위 + 금지 구역 + 밀어내기
+    keep_clear = [Vec3(*config.PLAYER_STAGE_SPAWN), Vec3(*config.ESCAPE_DEVICE_POS)]
+    arena.spawn_obstacles(keep_clear=keep_clear)
+    assert (config.OBSTACLE_MIN_COUNT <= len(arena.obstacles)
+            <= config.OBSTACLE_MAX_COUNT)
+    for obstacle in arena.obstacles:
+        for p in keep_clear:
+            assert horizontal_distance(obstacle.position, p) >= config.OBSTACLE_CLEAR_MARGIN
+    first = arena.obstacles[0]
+    pushed = arena.clamp_inside(Vec3(first.x, 0, first.z), config.PLAYER_RADIUS)
+    assert (horizontal_distance(pushed, first.position)
+            >= first.obstacle_radius + config.PLAYER_RADIUS - 1e-3)
+    assert arena.blocks_sphere(Vec3(first.x, 1.0, first.z), 0.15)  # 탄환 차단
+    arena.clear_obstacles()
+    print('E: 원형 아레나 경계 + 장애물 배치/차단 OK')
+
+    # 보스 10종: 스테이지 6(후반 패턴 활성)으로 생성해 패턴 2사이클 실행
+    player.enabled = True
+    hazards = Entity()
+    for boss_cls in BOSS_ROSTER:
+        arena.configure(getattr(boss_cls, 'arena_shape', 'square'),
+                        water=getattr(boss_cls, 'arena_water', False))
+        player.reset(Vec3(0, 0, 0))
+        boss = boss_cls(6, player, arena, pool, hazard_parent=hazards,
+                        position=Vec3(8, 0, 8))
+        gold = []
+        boss.on_damage_dealt = gold.append
+        assert abs(boss.max_hp - boss_max_hp(6)) < 1e-6
+        assert boss.late_patterns_enabled
+        for cycle in range(2):
+            step_until(app, lambda: boss._phase == 'execute', timeout=25,
+                       what=f'{boss.boss_name} execute #{cycle + 1}')
+            step_until(app, lambda: boss._phase != 'execute', timeout=25,
+                       what=f'{boss.boss_name} finish #{cycle + 1}')
+        boss.take_damage(50)
+        assert abs(sum(gold) - 50) < 1e-6 and abs(boss.hp - (boss.max_hp - 50)) < 1e-6
+        boss.set_weakened(True)
+        assert boss.weakened
+        boss.despawn()
+        assert not boss.minions  # 소환물은 보스와 함께 정리
+        pool.clear_active()
+        for hazard in list(hazards.children):
+            _destroy(hazard)
+        print(f'E: {boss_cls.boss_name} 패턴 2사이클 + 피격 골드 OK')
+    _destroy(hazards)
+    arena.configure('square')
+    player.reset(Vec3(0, 0, 0))
+    player.enabled = False
+    print('E: 보스 10종 검증 통과')
+
+
 def phase_d_units():
     """작업 3 유닛: 경제 수식 + 저장 시스템 (헤드리스 스텝 불필요)."""
     from economy import Economy
@@ -216,6 +284,9 @@ def phase_c_game_flow(app):
     from save_system import SaveSystem
     from shop import apply_item
 
+    from bosses import BOSS_ROSTER
+    from bosses.slime_king import SlimeKing
+
     if os.path.exists(TEST_SAVE):
         os.remove(TEST_SAVE)
     game = Game(save_path=TEST_SAVE)
@@ -225,10 +296,31 @@ def phase_c_game_flow(app):
     pool = game.bullet_pool
     by_id = {item['id']: item for item in config.SHOP_ITEMS}
 
+    # 메인 메뉴 → 튜토리얼 (최종 스테이지 규칙 명시 확인) → 메뉴
     assert game.state == GameState.MENU
+    game.input('t')
+    assert game.state == GameState.TUTORIAL and game.tutorial_overlay.enabled
+    assert 'ESCAPE IS DISABLED' in game.tutorial_overlay.text
+    assert 'FORCED TO 1' in game.tutorial_overlay.text
+    game.input('enter')
+    assert game.state == GameState.MENU
+    print('C: 메뉴/튜토리얼 (최종 스테이지 규칙 명시) OK')
+
     game.input('enter')  # 새 런 시작
     assert game.state == GameState.COMBAT
     assert sm.stage == 1 and sm.lives == config.RUN_LIVES and econ.gold == 0
+    assert sm.bosses[0].hp == boss_max_hp(1)
+
+    # 런 랜덤화: 보스 10종이 중복 없이 배정 + 장애물 배치
+    assert sorted(c.__name__ for c in sm.boss_order) == \
+        sorted(c.__name__ for c in BOSS_ROSTER)
+    assert (config.OBSTACLE_MIN_COUNT <= len(game.arena.obstacles)
+            <= config.OBSTACLE_MAX_COUNT)
+    print(f'C: 런 랜덤화 (셔플 순서: {[c.__name__ for c in sm.boss_order[:3]]}...) OK')
+
+    # 이후 흐름 검증은 결정성을 위해 슬라임 킹 고정 순서로 진행
+    sm.boss_order = [SlimeKing] * config.STAGE_COUNT
+    sm.start_stage(1)
     assert sm.bosses[0].hp == boss_max_hp(1)
 
     # ── 탈출 경로 (스테이지 1) ────────────────────────────
@@ -301,6 +393,7 @@ def phase_c_game_flow(app):
     assert sm.stage == 3 and game.player.hp == game.player.max_hp
 
     # ── 구르기 교본: 거리 절반, 쿨다운 0.5초 ───────────────
+    game.arena.clear_obstacles()  # 이동 거리 측정의 결정성 확보
     apply_item(by_id['roll'], stats, game.player)
     player = game.player
     start_pos = Vec3(player.position)
@@ -362,7 +455,8 @@ def phase_c_game_flow(app):
     assert sm.lives == 0
     assert game.save.special == 150  # floor(1000 × (10% + 1×5%))
     assert SaveSystem(TEST_SAVE).special == 150  # 파일 반영
-    print('C: 게임 오버 → 특수 재화 +150 (15%) + 저장 OK')
+    assert 'REACHED STAGE: 10/10' in game.settle_overlay.text  # 도달 스테이지 표시
+    print('C: 게임 오버 → 특수 재화 +150 (15%) + 저장 + 도달 스테이지 표시 OK')
 
     # ── 영구 상점 구매 ────────────────────────────────────
     game.input('enter')
@@ -405,6 +499,18 @@ def phase_c_game_flow(app):
     assert game.state == GameState.MENU
     print(f'C: 런 클리어 → ×1.5 보너스 전환 (+{expected}) → 메인 메뉴 OK')
 
+    # 일시정지 메뉴: 재개 / 메인 메뉴로 (런 포기)
+    game.input('enter')  # 새 런
+    assert game.state == GameState.COMBAT
+    game.input('escape')
+    assert game.state == GameState.PAUSED
+    game.input('escape')
+    assert game.state == GameState.COMBAT  # 재개
+    game.input('escape')
+    game.input('m')
+    assert game.state == GameState.MENU    # 런 포기 → 메인 메뉴
+    print('C: 일시정지 (재개 / 메인 메뉴로) OK')
+
     os.remove(TEST_SAVE)
 
 
@@ -412,6 +518,7 @@ def main():
     app = Ursina(window_type='none')
     arena, player, pool = phase_a_task1(app)
     phase_b_boss_units(app, arena, player, pool)
+    phase_e_boss_roster(app, arena, player, pool)
     phase_d_units()
     phase_c_game_flow(app)
     print('SMOKE TEST PASSED')

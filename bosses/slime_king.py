@@ -139,6 +139,8 @@ class PuddleSpit(AttackPattern):
 
 class SlimeKing(BossBase):
     boss_name = 'SLIME KING'
+    arena_shape = 'square'
+    arena_water = False
 
     def __init__(self, stage, player, arena, bullet_pool,
                  hazard_parent=None, is_mini=False, hp_override=None,

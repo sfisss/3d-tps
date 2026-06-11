@@ -6,6 +6,7 @@
 from ursina import Entity, Vec3, color, held_keys, time
 
 import config
+import fx
 from run_stats import RunStats
 
 
@@ -47,16 +48,20 @@ class Player(Entity):
         self._dash_direction = Vec3(0, 0, 1)
         self._slow_mult = 1.0
         self._slow_timer = 0.0
+        self._root_timer = 0.0      # 속박: 이동/대시 불가
+        self._poison_timer = 0.0    # 중독: 받는 피해 증가
 
     # ── 이동 ──────────────────────────────────────────────
     def update(self):
         self._dash_cooldown_left = max(0.0, self._dash_cooldown_left - time.dt)
         self._slow_timer = max(0.0, self._slow_timer - time.dt)
+        self._root_timer = max(0.0, self._root_timer - time.dt)
+        self._poison_timer = max(0.0, self._poison_timer - time.dt)
 
         if self._dash_time_left > 0:
             self._dash_time_left -= time.dt
             self.position += self._dash_direction * config.DASH_SPEED * time.dt
-        else:
+        elif not self.is_rooted:
             direction = self._move_direction()
             if direction.length() > 0:
                 self.position += direction * self.move_speed * time.dt
@@ -76,9 +81,25 @@ class Player(Entity):
         return config.PLAYER_MAX_HP + self.stats.bonus_max_hp
 
     def apply_slow(self, mult, duration):
-        """이동 속도 배율 디버프. 장판 위에 있는 동안 매 프레임 갱신된다."""
+        """이동 속도 배율 (감속 <1, 시간 가속 구역 >1). 매 프레임 갱신된다."""
         self._slow_mult = mult
         self._slow_timer = max(self._slow_timer, duration)
+
+    def apply_root(self, duration):
+        """속박: duration 동안 이동 불가 (거미줄 속박탄)."""
+        self._root_timer = max(self._root_timer, duration)
+
+    def apply_poison(self, duration):
+        """중독: duration 동안 받는 피해 증가."""
+        self._poison_timer = max(self._poison_timer, duration)
+
+    @property
+    def is_rooted(self):
+        return self._root_timer > 0
+
+    @property
+    def is_poisoned(self):
+        return self._poison_timer > 0
 
     def _move_direction(self):
         """WASD 입력을 캐릭터(=카메라) yaw 기준 수평 방향으로 변환."""
@@ -96,7 +117,7 @@ class Player(Entity):
             self.try_dash()
 
     def try_dash(self):
-        if self._dash_cooldown_left > 0:
+        if self._dash_cooldown_left > 0 or self.is_rooted:
             return
         direction = self._move_direction()
         if direction.length() == 0:
@@ -104,6 +125,9 @@ class Player(Entity):
         self._dash_direction = direction
         self._dash_time_left = self.dash_distance / config.DASH_SPEED
         self._dash_cooldown_left = self.dash_cooldown
+        fx.burst(self.world_position + Vec3(0, 0.5, 0), color.cyan,
+                 count=5, speed=4, size=0.12)
+        fx.play_sound('dash')
 
     @property
     def dash_distance(self):
@@ -129,7 +153,10 @@ class Player(Entity):
     def take_damage(self, amount):
         if self.hp <= 0:
             return
+        if self.is_poisoned:
+            amount *= config.POISON_DAMAGE_TAKEN_MULT
         self.hp = max(0, self.hp - amount)
+        fx.play_sound('player_hit')
 
     def heal(self, amount):
         self.hp = min(self.max_hp, self.hp + amount)
@@ -139,13 +166,15 @@ class Player(Entity):
         return self.hp <= 0
 
     def reset(self, position):
-        """스테이지 시작/리스폰: 위치·HP·대시·슬로우 초기화."""
+        """스테이지 시작/리스폰: 위치·HP·대시·디버프 초기화."""
         self.position = position
         self.hp = self.max_hp
         self._dash_time_left = 0.0
         self._dash_cooldown_left = 0.0
         self._slow_timer = 0.0
         self._slow_mult = 1.0
+        self._root_timer = 0.0
+        self._poison_timer = 0.0
         self.enabled = True
 
     @property

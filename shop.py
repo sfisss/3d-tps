@@ -10,6 +10,7 @@ import random
 from ursina import Entity, Text, camera, color
 
 import config
+import fx
 
 
 def apply_item(item, stats, player):
@@ -100,6 +101,7 @@ class Shop(_Screen):
         if item is None or not self.economy.spend(item['price']):
             return False
         apply_item(item, self.stats, self.player)
+        fx.play_sound('buy')
         self.offers[slot] = None  # 슬롯 매진
         self.refresh()
         return True

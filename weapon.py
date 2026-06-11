@@ -9,6 +9,7 @@ import math
 from ursina import Entity, Vec3, mouse, time
 
 import config
+import fx
 
 
 class Weapon(Entity):
@@ -36,6 +37,7 @@ class Weapon(Entity):
             self._cooldown = self.fire_interval
 
     def fire(self):
+        fx.play_sound('shoot')
         stats = self.player.stats
         muzzle = self.player.muzzle_world_position
         direction = self.camera_rig.aim_point() - muzzle

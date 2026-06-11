@@ -60,6 +60,7 @@ BOSS_STAGE_SPAWN = (0, 0, 12)     # 보스 스폰 위치 (지면 기준)
 # ── 보스 공통 ─────────────────────────────────────────────
 BOSS_TELEGRAPH_TIME = 0.8       # 기본 공격 예고 시간 (s)
 BOSS_FIRST_ATTACK_DELAY = 1.5   # 스폰 → 첫 패턴까지 대기 (s, 속도 배율로 단축)
+BOSS_PATTERN_RETRY_DELAY = 0.5  # 사용 가능한 패턴이 없을 때 재시도 대기 (s)
 BOSS_CONTACT_DAMAGE = 8         # 보스 몸체 접촉 대미지
 BOSS_CONTACT_INTERVAL = 0.8     # 접촉 대미지 최소 간격 (s)
 BOSS_BULLET_SPEED = 18          # 보스 탄환 기본 탄속 (스테이지 배율 적용 전)
@@ -87,6 +88,197 @@ SLIME_MINI_HP_FRACTION = 0.5    # 분열체 HP = 분열 시점 잔여 HP × 비�
 SLIME_MINI_SCALE = 0.55         # 본체 대비 분열체 크기 배율
 SLIME_MINI_SPEED_MULT = 1.45    # 분열체 이동 속도 배율
 SLIME_MINI_DAMAGE_MULT = 0.6    # 분열체 패턴 대미지 배율
+
+# ── 장애물 (스테이지 진입 시 랜덤 배치) ─────────────────────
+OBSTACLE_MIN_COUNT = 4
+OBSTACLE_MAX_COUNT = 8
+OBSTACLE_RADIUS_RANGE = (1.0, 1.8)   # 기둥 반경 범위
+OBSTACLE_HEIGHT_RANGE = (2.0, 3.5)
+OBSTACLE_CLEAR_MARGIN = 5.0          # 스폰/장치/탈출구 주변 배치 금지 반경
+OBSTACLE_EDGE_MARGIN = 6.0           # 벽으로부터의 최소 거리
+
+# ── 플레이어 디버프 / 장판 공통 ────────────────────────────
+ROOT_DEFAULT_TIME = 1.5              # 속박(이동 불가) 기본 시간
+POISON_DURATION = 4.0                # 중독 지속 시간
+POISON_DAMAGE_TAKEN_MULT = 1.5       # 중독 시 받는 피해 배율
+HAZARD_TICK_INTERVAL = 0.4           # 장판 지속 피해 틱 간격 (s)
+HAZARD_SLOW_LINGER = 0.15            # 장판에서 벗어난 뒤 효과 잔류 시간 (s)
+
+# ── 보스 2: 화염 기사 ──────────────────────────────────────
+FLAME_RADIUS = 1.4
+FLAME_MOVE_SPEED = 5
+FLAME_CHARGE_DAMAGE = 22             # 직선 돌진
+FLAME_CHARGE_SPEED = 28
+FLAME_CHARGE_RANGE = 18
+FLAME_CHARGE_WIDTH = 2.6             # 돌진 경로 판정 폭
+FLAME_CHARGE_RECOVERY = 1.6
+FLAME_RECHARGE_TELEGRAPH = 0.4       # 후반 연속 돌진 사이 재조준 예고
+FLAME_SLASH_COUNT = 5                # 부채꼴 참격파 투사체 수
+FLAME_SLASH_SPREAD = 60              # 부채꼴 전체 각도
+FLAME_SLASH_DAMAGE = 10
+FLAME_SLASH_SPEED = 22
+FLAME_SLASH_RECOVERY = 1.4
+FLAME_TRIPLE_CHARGES = 3             # 후반: 연속 돌진 횟수
+FLAME_TRAIL_DPS = 12                 # 후반: 돌진 경로 화염 장판 초당 피해
+FLAME_TRAIL_RADIUS = 1.3
+FLAME_TRAIL_DURATION = 3.0
+FLAME_TRAIL_SPACING = 2.5            # 장판 간격
+
+# ── 보스 3: 크리스탈 고르곤 ────────────────────────────────
+GORGON_RADIUS = 1.6
+GORGON_MOVE_SPEED = 2.5
+GORGON_CRYSTAL_COUNT = 4             # 유도 수정탄 수
+GORGON_CRYSTAL_DAMAGE = 8
+GORGON_CRYSTAL_SPEED = 10
+GORGON_CRYSTAL_TURN_RATE = 90        # 유도 선회 속도 (도/s)
+GORGON_CRYSTAL_RECOVERY = 1.6
+GORGON_SPLIT_COUNT = 3               # 후반: 수정탄 만료 시 분열 수
+GORGON_SPLIT_DAMAGE_MULT = 0.5
+GORGON_LASER_DAMAGE = 30             # 조준 후 레이저 빔
+GORGON_LASER_WIDTH = 1.2
+GORGON_LASER_RANGE = 60
+GORGON_LASER_RECOVERY = 2.0
+GORGON_SWEEP_DURATION = 4.0          # 후반: 회전 레이저 지속
+GORGON_SWEEP_TICK_DAMAGE = 10        # 회전 레이저 틱당 피해
+GORGON_SWEEP_TICK = 0.4              # 피해 틱 간격
+GORGON_SWEEP_TURN = 70               # 회전 속도 (도/s)
+GORGON_SWEEP_RECOVERY = 2.2
+
+# ── 보스 4: 기계 거미 ──────────────────────────────────────
+SPIDER_RADIUS = 1.5
+SPIDER_MOVE_SPEED = 6
+SPIDER_GUN_BULLETS = 20              # 기관총 탄막 (패턴당, 밀도 배율 적용)
+SPIDER_GUN_DAMAGE = 4
+SPIDER_GUN_SPEED = 16
+SPIDER_GUN_INTERVAL = 0.07           # 연사 간격
+SPIDER_GUN_SPREAD = 360              # 다방향 (회전 살포)
+SPIDER_GUN_RECOVERY = 1.6
+SPIDER_WEB_DAMAGE = 5                # 거미줄 속박탄
+SPIDER_WEB_SPEED = 12
+SPIDER_WEB_BULLET_RADIUS = 0.5
+SPIDER_WEB_ROOT_TIME = 1.5           # 피격 시 이동 불가 시간
+SPIDER_WEB_RECOVERY = 1.6
+SPIDER_DIVE_DAMAGE = 24              # 후반: 벽 타기 후 내려찍기
+SPIDER_DIVE_RADIUS = 3.5
+SPIDER_DIVE_AIRTIME = 0.7
+SPIDER_DIVE_HEIGHT = 10
+SPIDER_DIVE_RECOVERY = 1.8
+SPIDER_BOMB_COUNT = 2                # 후반: 자폭 거미 소환 수
+SPIDER_BOMB_HP = 20
+SPIDER_BOMB_SPEED = 7
+SPIDER_BOMB_DAMAGE = 18
+SPIDER_BOMB_BLAST_RADIUS = 2.2
+SPIDER_BOMB_TRIGGER_RANGE = 1.4      # 이 거리 안에 들어오면 자폭 예고 시작
+SPIDER_BOMB_FUSE = 0.8               # 자폭 예고 시간
+SPIDER_BOMB_RECOVERY = 2.0
+
+# ── 보스 5: 뇌운 드래곤 ────────────────────────────────────
+DRAGON_RADIUS = 1.8
+DRAGON_MOVE_SPEED = 5
+DRAGON_FLY_HEIGHT = 6                # 체공 고도
+DRAGON_BOLT_COUNT = 4                # 낙뢰 폭격 지점 수
+DRAGON_BOLT_DAMAGE = 18
+DRAGON_BOLT_RADIUS = 2.2
+DRAGON_BOLT_SPREAD = 5.0
+DRAGON_BOLT_RECOVERY = 1.6
+DRAGON_BREATH_BULLETS = 10           # 브레스 직선 탄막 (밀도 배율 적용)
+DRAGON_BREATH_DAMAGE = 6
+DRAGON_BREATH_SPEED = 20
+DRAGON_BREATH_INTERVAL = 0.12
+DRAGON_BREATH_RECOVERY = 1.6
+DRAGON_STORM_DAMAGE = 35             # 후반: 전역 낙뢰 폭풍
+DRAGON_STORM_SAFE_RADIUS = 4.0       # 유일 안전지대 반경
+DRAGON_STORM_TELEGRAPH = 1.6
+DRAGON_STORM_RECOVERY = 2.5
+
+# ── 보스 6: 역병 의사 ──────────────────────────────────────
+PLAGUE_RADIUS = 1.3
+PLAGUE_MOVE_SPEED = 3.5
+PLAGUE_CLOUD_COUNT = 3               # 독안개 장판 수
+PLAGUE_CLOUD_DPS = 8
+PLAGUE_CLOUD_RADIUS = 2.5
+PLAGUE_CLOUD_DURATION = 5.0
+PLAGUE_CLOUD_SPREAD = 5.0
+PLAGUE_CLOUD_RECOVERY = 1.8
+PLAGUE_CLOUD_CHASE_SPEED = 2.0       # 후반: 독안개가 플레이어 추적
+PLAGUE_FLASK_DAMAGE = 12             # 느린 유도 독병
+PLAGUE_FLASK_SPEED = 8
+PLAGUE_FLASK_TURN_RATE = 60
+PLAGUE_FLASK_BULLET_RADIUS = 0.45
+PLAGUE_FLASK_RECOVERY = 1.4
+
+# ── 보스 7: 거울 인형 ──────────────────────────────────────
+MIRROR_RADIUS = 1.0
+MIRROR_MOVE_SPEED = 6
+MIRROR_COPY_DURATION = 1.5           # 플레이어 사격 카피 지속
+MIRROR_COPY_DAMAGE_MULT = 4.0        # 플레이어 탄당 공격력 대비 배율
+MIRROR_COPY_BULLET_SPEED = 30
+MIRROR_COPY_RECOVERY = 1.5
+MIRROR_TELEPORT_RANGE = 8            # 플레이어 주변 순간이동 거리
+MIRROR_TELEPORT_RECOVERY = 1.0
+MIRROR_CLONE_COUNT = 2               # 후반: 분신 수 (1발에 소멸)
+MIRROR_CLONE_HP = 0.1
+MIRROR_CLONE_SPACING = 4.0           # 본체/분신 배치 반경
+MIRROR_CLONE_RECOVERY = 2.0
+
+# ── 보스 8: 대장장이 골렘 ──────────────────────────────────
+GOLEM_RADIUS = 2.4
+GOLEM_MOVE_SPEED = 2
+GOLEM_WAVE_DAMAGE = 20               # 지면 충격파 (링 확산)
+GOLEM_WAVE_SPEED = 14                # 링 확산 속도
+GOLEM_WAVE_BAND = 1.4                # 링 판정 두께
+GOLEM_WAVE_MAX_RADIUS = 18
+GOLEM_WAVE_RECOVERY = 2.0
+GOLEM_WAVE_CHAIN_DELAY = 0.5         # 분노: 2연속 충격파 간격
+GOLEM_LAVA_COUNT = 4                 # 용암 분출 지점 수
+GOLEM_LAVA_DAMAGE = 16
+GOLEM_LAVA_RADIUS = 2.2
+GOLEM_LAVA_DPS = 10                  # 잔류 용암 장판 초당 피해
+GOLEM_LAVA_DURATION = 3.0
+GOLEM_LAVA_SPREAD = 7.0
+GOLEM_LAVA_RECOVERY = 1.8
+GOLEM_RAGE_HP_RATIO = 0.3            # 후반: 분노 모드 발동 HP 비율
+GOLEM_RAGE_SPEED_MULT = 1.5          # 분노: 공격 속도 배율
+
+# ── 보스 9: 심해어 리바이어던 ──────────────────────────────
+LEVIA_RADIUS = 2.0
+LEVIA_MOVE_SPEED = 4
+LEVIA_RUSH_DAMAGE = 26               # 잠행 후 돌진(융기)
+LEVIA_RUSH_RADIUS = 3.0
+LEVIA_RUSH_RECOVERY = 1.8
+LEVIA_COLUMN_BULLETS = 16            # 물기둥 탄막 (방사형, 밀도 배율 적용)
+LEVIA_COLUMN_DAMAGE = 7
+LEVIA_COLUMN_SPEED = 14
+LEVIA_COLUMN_WAVES = 2
+LEVIA_COLUMN_WAVE_DELAY = 0.4
+LEVIA_COLUMN_RECOVERY = 1.6
+LEVIA_WAVE_DAMAGE = 30               # 후반: 해일 (아레나 절반)
+LEVIA_WAVE_TELEGRAPH = 1.4
+LEVIA_WAVE_RECOVERY = 2.2
+LEVIA_VORTEX_DURATION = 3.0          # 후반: 소용돌이
+LEVIA_VORTEX_PULL = 6                # 끌어당김 속도 (units/s)
+LEVIA_VORTEX_RADIUS = 12
+LEVIA_VORTEX_DPS = 6
+LEVIA_VORTEX_RECOVERY = 2.0
+
+# ── 보스 10: 시계탑 수호자 ─────────────────────────────────
+CLOCK_RADIUS = 1.8
+CLOCK_MOVE_SPEED = 2.5
+CLOCK_BARRAGE_BULLETS = 14           # 느린 대형 탄막 (웨이브당, 밀도 배율 적용)
+CLOCK_BARRAGE_WAVES = 3
+CLOCK_BARRAGE_DAMAGE = 9
+CLOCK_BARRAGE_SPEED = 7
+CLOCK_BARRAGE_BULLET_RADIUS = 0.6
+CLOCK_BARRAGE_WAVE_DELAY = 0.5
+CLOCK_BARRAGE_SPIN = 12              # 웨이브 간 회전 오프셋 (도)
+CLOCK_BARRAGE_RECOVERY = 2.0
+CLOCK_ZONE_RADIUS = 5.0              # 시간 가속/감속 구역
+CLOCK_ZONE_DURATION = 6.0
+CLOCK_ZONE_SLOW = 0.5                # 감속 구역 배율 (플레이어·탄)
+CLOCK_ZONE_HASTE = 1.6               # 가속 구역 배율
+CLOCK_ZONE_RECOVERY = 1.6
+CLOCK_FREEZE_AFTER = 0.5             # 후반: 발사 후 정지까지 시간
+CLOCK_FREEZE_DURATION = 1.2          # 정지 시간 → 일제 재가속
 
 # ── 탈출 시스템 ───────────────────────────────────────────
 ESCAPE_DEVICE_POS = (18, 0, 18)  # 탈출 장치 위치 (아레나 데이터, 고정)

@@ -16,6 +16,7 @@ import math
 from ursina import Entity, Vec3, color, destroy, time
 
 import config
+import fx
 
 
 def boss_max_hp(stage):
@@ -35,10 +36,11 @@ class AttackPattern:
     name = 'attack'
     telegraph_time = config.BOSS_TELEGRAPH_TIME
     recovery = 1.0          # 실행 종료 후 다음 패턴까지 대기 (속도 배율로 단축)
+    late_only = False       # True면 등장 스테이지 6 이상에서만 사용
 
     def is_available(self, boss):
         """이번 사이클에 사용 가능한지 (후반 패턴 토글 등)."""
-        return True
+        return not self.late_only or boss.late_patterns_enabled
 
     def begin_telegraph(self, boss):
         """예고 시작: 장판 경고 표시, 자세 잡기 등."""
@@ -113,12 +115,26 @@ class BossBase(Entity):
 
         self.patterns = []
         self.current_pattern = None
+        self.minions = []               # 소환물 (자폭 거미, 분신 등)
+        self.bonus_attack_speed = 1.0   # 분노 모드 등 추가 공속 배율
         self._pattern_index = -1
         self._phase = 'recover'
         self._phase_timer = config.BOSS_FIRST_ATTACK_DELAY / self.speed_mult
         self._contact_timer = 0.0
 
         bullet_pool.register_target(self, hit_by='player')
+
+    # ── 몸체 / 위치 헬퍼 ──────────────────────────────────
+    def build_body(self, radius, tint, height=None):
+        """단순 구체 몸체 생성 + 피격 반경/중심 높이 설정. 장식은 서브클래스에서."""
+        self.hit_radius = radius
+        self.y = height if height is not None else radius
+        self.body = Entity(parent=self, model='sphere', color=tint, scale=radius * 2)
+        return self.body
+
+    @property
+    def ground_position(self):
+        return Vec3(self.x, 0, self.z)
 
     # ── 패턴 스케줄러 ─────────────────────────────────────
     def register_pattern(self, pattern):
@@ -133,7 +149,9 @@ class BossBase(Entity):
         if self._phase == 'recover':
             self.recover_move(dt)
             # 약화 상태: 공격 빈도 50% 감소 (대기 시간이 절반 속도로 줄어든다)
-            attack_rate = config.BOSS_WEAKEN_ATTACK_MULT if self.weakened else 1.0
+            attack_rate = self.bonus_attack_speed
+            if self.weakened:
+                attack_rate *= config.BOSS_WEAKEN_ATTACK_MULT
             self._phase_timer -= dt * attack_rate
             if self._phase_timer <= 0:
                 self._start_next_pattern()
@@ -147,13 +165,14 @@ class BossBase(Entity):
             if self.current_pattern.update_execute(self, dt):
                 self.current_pattern.cleanup(self)
                 self._phase = 'recover'
-                self._phase_timer = self.current_pattern.recovery / self.speed_mult
+                self._phase_timer = (self.current_pattern.recovery
+                                     / (self.speed_mult * self.bonus_attack_speed))
                 self.current_pattern = None
 
     def _start_next_pattern(self):
         available = [p for p in self.patterns if p.is_available(self)]
         if not available:
-            self._phase_timer = 0.5
+            self._phase_timer = config.BOSS_PATTERN_RETRY_DELAY
             return
         self._pattern_index = (self._pattern_index + 1) % len(available)
         self.current_pattern = available[self._pattern_index]
@@ -193,12 +212,29 @@ class BossBase(Entity):
             duration if duration is not None else config.BOSS_TELEGRAPH_TIME,
         )
 
-    def fire_bullet(self, position, direction, damage, speed=None, radius=None):
-        """보스 탄환 발사 — 플레이어와 같은 풀을 'enemy' 진영으로 공유한다."""
+    def fire_bullet(self, position, direction, damage, speed=None, radius=None, **mods):
+        """보스 탄환 발사 — 플레이어와 같은 풀을 'enemy' 진영으로 공유한다.
+
+        mods: 유도(homing_target/turn_rate), 명중 효과(hit_effect),
+        분열(split_count), 정지/재가속(freeze_after/freeze_duration) 등.
+        """
         speed = (speed if speed is not None else config.BOSS_BULLET_SPEED) * self.speed_mult
         radius = radius if radius is not None else config.BOSS_BULLET_RADIUS
         return self.bullet_pool.spawn(position, direction, damage,
-                                      faction='enemy', speed=speed, radius=radius)
+                                      faction='enemy', speed=speed, radius=radius, **mods)
+
+    @property
+    def muzzle_position(self):
+        """탄환 발사 기준점 (몸체 중심)."""
+        return Vec3(self.world_position)
+
+    def aim_at_player(self):
+        """플레이어 몸 중심을 향한 단위 벡터."""
+        target = self.player.world_position + Vec3(0, config.PLAYER_HEIGHT / 2, 0)
+        direction = target - self.muzzle_position
+        if direction.length() < 0.001:
+            return Vec3(0, 0, 1)
+        return direction.normalized()
 
     # ── 접촉 대미지 ───────────────────────────────────────
     def _tick_contact_damage(self, dt):
@@ -221,6 +257,7 @@ class BossBase(Entity):
         self.hp -= dealt
         if self.on_damage_dealt:
             self.on_damage_dealt(dealt)
+        fx.play_sound('boss_hit')
         if self.hp <= 0:
             self.hp = 0
             self.die()
@@ -233,6 +270,8 @@ class BossBase(Entity):
     def die(self):
         """사망 처리: 찌부러지는 연출 후 제거, 스테이지 매니저에 통지."""
         self._deactivate()
+        fx.burst(self.world_position, color.white, count=14, speed=10, size=0.25)
+        fx.play_sound('boss_death')
         self.animate_scale_y(0.05, duration=config.BOSS_DEATH_ANIM_TIME)
         self.animate_y(0.1, duration=config.BOSS_DEATH_ANIM_TIME)
         destroy(self, delay=config.BOSS_DEATH_ANIM_TIME + 0.05)
@@ -250,6 +289,9 @@ class BossBase(Entity):
         if self.current_pattern:
             self.current_pattern.cleanup(self)
             self.current_pattern = None
+        for minion in list(self.minions):
+            minion.despawn()
+        self.minions = []
 
     # ── 약화 상태 (탈출 장치 작동 중) ──────────────────────
     def set_weakened(self, weakened):

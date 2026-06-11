@@ -1,7 +1,7 @@
 """진입점 + 게임 상태 머신.
 
 상태 흐름:
-  MENU → (ENTER) COMBAT ↔ PAUSED
+  MENU → (ENTER) COMBAT ↔ PAUSED(→ M: 메인 메뉴) / (T) TUTORIAL / (Q) 종료
   COMBAT → 스테이지 종료(처치/탈출/사망) → SHOP → (ENTER) 다음 스테이지
   COMBAT → 목숨 0 → GAME_OVER(정산) → (ENTER) PERM_SHOP → (ENTER) MENU
   COMBAT → 스테이지 10 처치 → RUN_CLEAR(정산) → (ENTER) PERM_SHOP → (ENTER) MENU
@@ -27,12 +27,38 @@ from weapon import Weapon
 
 class GameState(Enum):
     MENU = auto()
+    TUTORIAL = auto()
     COMBAT = auto()
     PAUSED = auto()
     SHOP = auto()
     GAME_OVER = auto()
     RUN_CLEAR = auto()
     PERM_SHOP = auto()
+
+
+TUTORIAL_TEXT = """TUTORIAL
+
+CONTROLS
+  WASD: MOVE   MOUSE: AIM   LMB: FIRE   RMB: ZOOM
+  SHIFT: DASH   V: SWAP SHOULDER   ESC: PAUSE
+  E: HOLD 3s ON THE DEVICE TO ACTIVATE ESCAPE
+
+RULES
+  - 10 STAGES. BOSS ORDER IS SHUFFLED EVERY RUN.
+  - KILL THE BOSS TO CLEAR A STAGE (+KILL BONUS GOLD),
+    OR ESCAPE: ACTIVATE THE DEVICE, THEN REACH THE GREEN
+    GATE WITHIN 20s. ESCAPING KEEPS YOUR LIFE BUT THE
+    STAGE GOLD IS REDUCED (x0.8). ONCE PER STAGE.
+  - DEATH COSTS 1 LIFE AND HALVES STAGE GOLD (x0.5),
+    THEN YOU MOVE ON TO THE NEXT STAGE.
+  - A SHOP OPENS AFTER EVERY STAGE. ITEMS LAST THE RUN.
+  - !! FINAL STAGE (10): ESCAPE IS DISABLED - THE BOSS
+    MUST BE KILLED, AND YOUR LIVES ARE FORCED TO 1
+    WHEN YOU ENTER. !!
+  - AT RUN END, HELD GOLD CONVERTS TO SPECIAL CURRENCY
+    FOR PERMANENT UPGRADES.
+
+[ENTER] BACK TO MENU"""
 
 
 class Game(Entity):
@@ -64,9 +90,11 @@ class Game(Entity):
         overlay_kwargs = dict(origin=(0, 0), scale=2, color=color.white,
                               background=True, enabled=False, ignore_paused=True)
         self.menu_overlay = Text('', **overlay_kwargs)
-        self.pause_overlay = Text('PAUSED\n(ESC: RESUME)', **overlay_kwargs)
+        self.pause_overlay = Text('PAUSED\n\n[ESC] RESUME\n[M] MAIN MENU', **overlay_kwargs)
         self.settle_overlay = Text('', **overlay_kwargs)
         self.settle_overlay.scale = 1.4
+        self.tutorial_overlay = Text(TUTORIAL_TEXT, **overlay_kwargs)
+        self.tutorial_overlay.scale = 1.0
 
         self.state = GameState.MENU
         self.set_state(GameState.MENU)
@@ -95,17 +123,28 @@ class Game(Entity):
                 self.set_state(GameState.PAUSED)
             elif self.state == GameState.PAUSED:
                 self.set_state(GameState.COMBAT)
+            elif self.state == GameState.TUTORIAL:
+                self.set_state(GameState.MENU)
         elif key == 'enter':
             if self.state == GameState.MENU:
                 self.new_run()
+            elif self.state == GameState.TUTORIAL:
+                self.set_state(GameState.MENU)
             elif self.state == GameState.SHOP:
                 self._leave_shop()
             elif self.state in (GameState.GAME_OVER, GameState.RUN_CLEAR):
                 self.set_state(GameState.PERM_SHOP)
             elif self.state == GameState.PERM_SHOP:
                 self.set_state(GameState.MENU)
-        elif key == 'p' and self.state == GameState.MENU:
-            self.set_state(GameState.PERM_SHOP)
+        elif self.state == GameState.MENU:
+            if key == 'p':
+                self.set_state(GameState.PERM_SHOP)
+            elif key == 't':
+                self.set_state(GameState.TUTORIAL)
+            elif key == 'q':
+                application.quit()
+        elif key == 'm' and self.state == GameState.PAUSED:
+            self.set_state(GameState.MENU)  # 런 포기 → 메인 메뉴
 
     def set_state(self, state):
         self.state = state
@@ -120,9 +159,13 @@ class Game(Entity):
                 '3D TPS BOSS RUSH\n'
                 f'SPECIAL: {self.save.special}\n\n'
                 '[ENTER] START RUN\n'
-                '[P] PERMANENT UPGRADES'
+                '[P] PERMANENT UPGRADES\n'
+                '[T] TUTORIAL\n'
+                '[Q] QUIT'
             )
             self.menu_overlay.enabled = True
+        elif state == GameState.TUTORIAL:
+            self.tutorial_overlay.enabled = True
         elif state == GameState.PAUSED:
             self.pause_overlay.enabled = True
         elif state == GameState.SHOP:
@@ -136,6 +179,7 @@ class Game(Entity):
         self.menu_overlay.enabled = False
         self.pause_overlay.enabled = False
         self.settle_overlay.enabled = False
+        self.tutorial_overlay.enabled = False
         self.shop.close()
         self.perm_shop.close()
 
@@ -145,6 +189,7 @@ class Game(Entity):
         special, rate = self.economy.convert_to_special(forfeited, cleared)
         self.save.add_special(special)
         lines = ['RUN CLEAR!' if cleared else 'GAME OVER', '']
+        lines.append(f'REACHED STAGE: {self.stage_manager.stage}/{config.STAGE_COUNT}')
         lines.append(f'GOLD HELD: {self.economy.gold}')
         if cleared:
             lines.append(f'CLEAR BONUS: x{config.CLEAR_GOLD_BONUS}')

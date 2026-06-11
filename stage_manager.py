@@ -16,8 +16,10 @@ import random
 from ursina import Entity, Text, Vec3, color, destroy, held_keys, time
 
 import config
+import fx
 from arena import GATE_DIRECTIONS
 from boss_base import boss_max_hp
+from bosses import BOSS_ROSTER
 from bosses.slime_king import SlimeKing
 
 
@@ -41,6 +43,8 @@ class StageManager(Entity):
         self.final_lives_forfeited = 0  # 스테이지 10 진입 시 차감된 목숨 (전환 보너스용)
         self.bosses = []                # 살아 있는 보스 (분열 시 2체 이상)
         self.stage_boss_max_hp = boss_max_hp(1)  # HUD 보스 바 기준값
+        # 런 시작 시 셔플로 교체된다 (기본값: 스테이지 직접 시작용)
+        self.boss_order = [SlimeKing] * config.STAGE_COUNT
 
         # 탈출 장치 상태
         self.escape_used = False        # 스테이지당 1회만
@@ -61,6 +65,9 @@ class StageManager(Entity):
     def start_run(self, lives=config.RUN_LIVES):
         self.lives = lives
         self.final_lives_forfeited = 0
+        # 보스 10종을 중복 없이 셔플해 스테이지 1~10에 배정.
+        # 10번째 보스가 최대 스케일 + 전체 패턴의 "최종 보스"가 된다.
+        self.boss_order = random.sample(BOSS_ROSTER, config.STAGE_COUNT)
         self.start_stage(1)
 
     def start_stage(self, n):
@@ -68,6 +75,18 @@ class StageManager(Entity):
         self._pending_action = None
         self._clear_stage_objects()
         self.economy.start_stage()
+
+        # 보스에 맞춰 아레나 변형 + 장애물 랜덤 배치 (탈출 장치 위치는 고정)
+        boss_cls = self.boss_order[n - 1]
+        self.arena.configure(getattr(boss_cls, 'arena_shape', 'square'),
+                             water=getattr(boss_cls, 'arena_water', False))
+        keep_clear = [
+            Vec3(*config.PLAYER_STAGE_SPAWN),
+            Vec3(*config.BOSS_STAGE_SPAWN),
+            Vec3(*config.ESCAPE_DEVICE_POS),
+        ] + [self.arena.gate_position(d) for d in GATE_DIRECTIONS]
+        self.arena.spawn_obstacles(keep_clear=keep_clear)
+
         self._reset_escape()
         # 최종 스테이지: 탈출 장치 미배치
         self.arena.set_device_active(n < config.STAGE_COUNT)
@@ -79,7 +98,7 @@ class StageManager(Entity):
 
         self.player.reset(Vec3(*config.PLAYER_STAGE_SPAWN))
         self.stage_boss_max_hp = boss_max_hp(n)
-        boss = SlimeKing(
+        boss = boss_cls(
             n, self.player, self.arena, self.bullet_pool,
             hazard_parent=self.hazard_root,
             position=Vec3(*config.BOSS_STAGE_SPAWN),
@@ -200,6 +219,9 @@ class StageManager(Entity):
         self.arena.open_gate(direction)
         for boss in self.bosses:
             boss.set_weakened(True)
+        fx.burst(self.arena.device_position + Vec3(0, 1.5, 0), color.cyan,
+                 count=10, speed=7)
+        fx.play_sound('escape_open')
         self._show_banner(f'ESCAPE GATE OPEN: {direction.upper()}')
 
     def _fail_escape(self):
