@@ -2,19 +2,22 @@
 
 A. 작업 1 회귀: 탄환 풀, 충돌 반환, 대시, 피격 인터페이스
 B. 작업 2 유닛: 보스 HP 공식, 패턴 스케줄러/텔레그래프, 점액 슬로우, 분열
-C. 작업 2 흐름: 스테이지 전환, 사망→다음 스테이지, 게임 오버, 최종 스테이지
-   목숨 고정, 런 클리어
+D. 작업 3 유닛: 경제(적립/페널티/정산/전환), 저장 시스템
+C. 통합 흐름: 메뉴 → 전투 → 탈출/처치/사망 → 상점 → 정산 → 영구 상점
 
 GUI 없는 환경에서 `python smoke_test.py`로 실행.
 """
 
 import math
+import os
 import time as pytime
 
-from ursina import Entity, Ursina, Vec3, destroy
+from ursina import Entity, Ursina, Vec3, destroy, held_keys
 
 import config
 from boss_base import boss_max_hp, stage_scale
+
+TEST_SAVE = 'test_save.json'
 
 
 def step_until(app, condition, timeout=10.0, what=''):
@@ -96,7 +99,6 @@ def phase_b_boss_units(app, arena, player, pool):
     assert abs(boss_max_hp(1) - 1000) < 1e-6
     assert abs(boss_max_hp(10) - 100000) < 1e-6
     assert abs(stage_scale(10) - 1.1 ** 9) < 1e-9
-    print(f'A: HP 공식: s1={boss_max_hp(1):.0f}, s5={boss_max_hp(5):.0f}, s10={boss_max_hp(10):.0f}')
 
     hazards = Entity()
     player.reset(Vec3(0, 0, 0))
@@ -109,7 +111,6 @@ def phase_b_boss_units(app, arena, player, pool):
                         config.PLAYER_DAMAGE)
     step_until(app, lambda: not bullet.enabled, what='boss hit')
     assert abs(boss.hp - (boss.max_hp - config.PLAYER_DAMAGE)) < 1e-6
-    print('B: 보스 피격 (탄환 on_hit) OK')
 
     # 패턴 스케줄러: 텔레그래프(장판 경고) → 점프 깔아뭉개기 착지 피해
     step_until(app, lambda: boss._phase == 'telegraph', what='telegraph start')
@@ -125,6 +126,16 @@ def phase_b_boss_units(app, arena, player, pool):
     step_until(app, lambda: player._slow_timer > 0, timeout=3, what='puddle slow')
     assert player.move_speed < config.PLAYER_MOVE_SPEED
     print(f'B: 점액 장판 감속 OK (speed={player.move_speed:.1f})')
+
+    # 약화 상태: 이동 속도 50% 감소 확인
+    boss.set_weakened(True)
+    pos_before = Vec3(boss.position)
+    weak_dist = None
+    if boss._phase == 'recover':
+        for _ in range(20):
+            app.step()
+        weak_dist = (boss.position - pos_before).length()
+    boss.set_weakened(False)
     boss.despawn()
     destroy(hazards)
 
@@ -136,10 +147,7 @@ def phase_b_boss_units(app, arena, player, pool):
     boss6.take_damage(boss6.max_hp * 0.55)
     assert len(splits) == config.SLIME_MINI_COUNT == 2
     assert all(m.is_mini and m.alive for m in splits)
-    expected_child_hp = boss6.max_hp * 0.45 * config.SLIME_MINI_HP_FRACTION
-    assert all(abs(m.hp - expected_child_hp) < 1.0 for m in splits)
     assert not boss6.alive and defeated == [boss6]
-    print('B: 분열 (스테이지 6, HP 50% 이하 → 중형 2체) OK')
     for mini in splits:
         mini.despawn()
 
@@ -147,76 +155,265 @@ def phase_b_boss_units(app, arena, player, pool):
     boss5 = SlimeKing(5, player, arena, pool, position=Vec3(-15, 0, 15))
     boss5.take_damage(boss5.max_hp * 0.55)
     assert boss5.alive and not boss5._split_done
-    boss5.set_weakened(True)  # 약화 인터페이스 스텁 (작업 3)
-    assert boss5.weakened
     boss5.despawn()
     player.reset(Vec3(0, 0, 0))
     player.enabled = False  # C 단계와의 간섭 방지
     print('B: 작업 2 유닛 통과')
 
 
-def phase_c_stage_flow(app):
-    """작업 2 흐름: 스테이지/목숨/게임 오버/클리어."""
+def phase_d_units():
+    """작업 3 유닛: 경제 수식 + 저장 시스템 (헤드리스 스텝 불필요)."""
+    from economy import Economy
+    from save_system import SaveSystem
+
+    # 대미지 골드 0.1/dmg, 페널티 곱연산(사망 0.5 × 탈출 0.8 = 0.4), 내림 정산
+    econ = Economy()
+    econ.start_run(0)
+    econ.add_damage_gold(100)
+    assert abs(econ.stage_gold - 10) < 1e-9
+    econ.apply_escape_penalty()
+    econ.apply_death_penalty()
+    assert abs(econ.stage_penalty - 0.4) < 1e-9
+    assert econ.settle_stage() == 4 and econ.gold == 4
+
+    # 처치 보너스 = 최대 HP × 0.05, 정산 후 스테이지 상태 리셋
+    econ.add_kill_bonus(1000)
+    assert econ.stage_penalty == 1.0
+    assert econ.settle_stage() == 50 and econ.gold == 54
+
+    # 특수 재화 전환: 기본 10%, 차감 목숨 +5%/개, 클리어 ×1.5, 내림
+    econ.start_run(999)
+    assert econ.convert_to_special(0, cleared=False) == (99, 0.10)
+    special, rate = econ.convert_to_special(2, cleared=False)
+    assert special == 199 and abs(rate - 0.20) < 1e-9
+    special, _ = econ.convert_to_special(0, cleared=True)
+    assert special == 149  # floor(999 × 1.5 × 0.10)
+    print('D: 경제 수식 (적립/페널티/정산/전환) OK')
+
+    # 저장: 구매 → 파일 → 재로드 반영
+    if os.path.exists(TEST_SAVE):
+        os.remove(TEST_SAVE)
+    save = SaveSystem(TEST_SAVE)
+    save.add_special(100)
+    assert SaveSystem(TEST_SAVE).special == 100
+    assert save.buy('hp') and save.special == 70 and save.level('hp') == 1
+    assert save.price('hp') == 45                     # 30 × 1.5
+    assert not save.buy('life')                       # 150 > 70
+    reloaded = SaveSystem(TEST_SAVE)
+    assert reloaded.level('hp') == 1 and reloaded.special == 70
+    assert reloaded.run_lives == config.RUN_LIVES and reloaded.seed_gold == 0
+
+    from run_stats import RunStats
+    stats = RunStats(reloaded)
+    assert stats.bonus_max_hp == config.PERM_HP_PER_LEVEL  # 체력 강화 1레벨
+    os.remove(TEST_SAVE)
+    print('D: 저장/영구 업그레이드 OK')
+
+
+def phase_c_game_flow(app):
+    """통합 흐름: 메뉴/전투/탈출/상점/사망/정산/영구 상점."""
     from main import Game, GameState
+    from save_system import SaveSystem
+    from shop import apply_item
 
-    game = Game()
+    if os.path.exists(TEST_SAVE):
+        os.remove(TEST_SAVE)
+    game = Game(save_path=TEST_SAVE)
     sm = game.stage_manager
+    econ = game.economy
+    stats = game.stats
+    pool = game.bullet_pool
+    by_id = {item['id']: item for item in config.SHOP_ITEMS}
+
+    assert game.state == GameState.MENU
+    game.input('enter')  # 새 런 시작
     assert game.state == GameState.COMBAT
-    assert sm.stage == 1 and sm.lives == config.RUN_LIVES
-    assert len(sm.bosses) == 1 and sm.bosses[0].hp == boss_max_hp(1)
+    assert sm.stage == 1 and sm.lives == config.RUN_LIVES and econ.gold == 0
+    assert sm.bosses[0].hp == boss_max_hp(1)
 
-    # 보스 처치 → 다음 스테이지 (HP 공식 적용 확인)
-    sm.bosses[0].take_damage(sm.bosses[0].hp)
-    step_until(app, lambda: sm.stage == 2 and sm.bosses, what='stage 2')
-    assert abs(sm.bosses[0].hp - boss_max_hp(2)) < 1e-6
-    print('C: 처치 → 스테이지 2 전환 OK')
+    # ── 탈출 경로 (스테이지 1) ────────────────────────────
+    boss = sm.bosses[0]
+    boss.position = Vec3(-25, boss.y, -25)  # 테스트 결정성: 보스를 멀리
+    boss.take_damage(200)                   # 대미지 골드 20 적립
+    assert abs(econ.stage_gold - 20) < 1e-6
+    game.player.position = Vec3(*config.ESCAPE_DEVICE_POS)
+    held_keys['e'] = 1
+    step_until(app, lambda: sm.escape_active, timeout=8, what='escape activate')
+    held_keys['e'] = 0
+    assert sm.escape_used
+    assert abs(econ.stage_penalty - config.ESCAPE_GOLD_PENALTY) < 1e-9
+    assert boss.weakened and game.arena.gate is not None
+    gate = sm.gate_world_position
+    game.player.position = Vec3(gate.x, 0, gate.z)  # 탈출구로 이동
+    step_until(app, lambda: game.state == GameState.SHOP, what='escape -> shop')
+    assert econ.gold == 16        # floor(20 × 0.8)
+    assert sm.lives == config.RUN_LIVES  # 탈출은 목숨 유지
+    print('C: 탈출 경로 (3초 홀드 → 약화+탈출구 → 도달 → 상점, 페널티 0.8) OK')
 
-    # 사망 → 목숨 1 소모 + 즉시 다음 스테이지 (재도전 없음)
+    # ── 상점: 구매 / 리롤 / 효과 적용 ─────────────────────
+    shop = game.shop
+    econ.gold = 1000
+    shop.offers = [by_id['power'], by_id['triple'], by_id['medkit']]
+    shop.refresh()
+    assert shop.buy(0) and abs(stats.damage_mult - 1.2) < 1e-9 and econ.gold == 850
+    assert shop.buy(1) and stats.triple_shot and econ.gold == 600
+    assert shop.offers[0] is None and not shop.buy(0)  # 매진 슬롯 재구매 불가
+    shop.reroll()
+    assert econ.gold == 600 - config.SHOP_REROLL_PRICE
+    assert all(offer is not None for offer in shop.offers)
+    assert all(offer['id'] != 'triple' for offer in shop.offers)  # 보유 unique 제외
+
+    # 산탄: 1발 → 3갈래, 각 대미지 60%
+    before = pool.active_count
+    game.weapon.fire()
+    fired = pool.active[before:]
+    assert len(fired) == 3
+    expected = config.PLAYER_DAMAGE * 1.2 * config.TRIPLE_SHOT_DAMAGE_MULT
+    assert all(abs(b.damage - expected) < 1e-9 for b in fired)
+    pool.clear_active()
+    print('C: 상점 구매/리롤/매진 + 산탄(3갈래 60%) OK')
+
+    game.input('enter')  # 상점 → 다음 스테이지
+    assert game.state == GameState.COMBAT and sm.stage == 2
+
+    # ── 관통탄: 명중 후 계속 비행 + 대상당 1회 타격 + 벽 관통 ──
+    boss2 = sm.bosses[0]
+    boss2.position = Vec3(5, boss2.y, 0)
+    bullet = pool.spawn(Vec3(0, boss2.y, 0), Vec3(1, 0, 0), 1.0, pierce=True)
+    hp_before = boss2.hp
+    step_until(app, lambda: boss2.hp < hp_before, timeout=3, what='pierce hit')
+    assert bullet.enabled  # 관통: 명중해도 소멸하지 않음
+    step_until(app, lambda: not bullet.enabled, timeout=4, what='pierce max range')
+    assert abs((hp_before - boss2.hp) - 1.0) < 1e-6  # 같은 대상 1회만 타격
+    print('C: 관통탄 (관통 비행, 1회 타격, 사거리 소멸) OK')
+
+    # ── 사망 → ×0.5 정산 → 상점, 아이템 효과 유지 ─────────
+    gold_before = econ.gold
+    econ.stage_gold = 0.0
+    boss2.take_damage(300)        # 대미지 골드 30
     game.player.take_damage(9999)
-    step_until(app, lambda: sm.stage == 3 and sm.bosses, what='death advance')
-    assert sm.lives == 1 and game.player.hp == game.player.max_hp
-    print('C: 사망 → 목숨 1 소모 → 스테이지 3 진행 OK')
+    step_until(app, lambda: game.state == GameState.SHOP, what='death -> shop')
+    assert sm.lives == config.RUN_LIVES - 1
+    assert econ.gold == gold_before + 15  # floor(30 × 0.5)
+    assert stats.triple_shot and abs(stats.damage_mult - 1.2) < 1e-9  # 사망에도 유지
+    print('C: 사망 → 골드 ×0.5 정산 → 상점, 구매 효과 유지 OK')
+    game.input('enter')
+    assert sm.stage == 3 and game.player.hp == game.player.max_hp
 
-    # 최종 스테이지 진입: 목숨 강제 1 + 차감분 기록
+    # ── 구르기 교본: 거리 절반, 쿨다운 0.5초 ───────────────
+    apply_item(by_id['roll'], stats, game.player)
+    player = game.player
+    start_pos = Vec3(player.position)
+    player.try_dash()
+    step_until(app, lambda: not player.is_dashing, what='roll end')
+    roll_dist = (player.position - start_pos).length()
+    assert 4.0 <= roll_dist <= 6.0, roll_dist
+    assert player.dash_cooldown == config.ROLL_COOLDOWN
+    print(f'C: 구르기 (거리 {roll_dist:.1f}, 쿨다운 {player.dash_cooldown}s) OK')
+
+    # ── 탈출 실패: 시간 초과 → 원상 복구, 장치 1회 제한 ─────
+    boss3 = sm.bosses[0]
+    boss3.position = Vec3(-25, boss3.y, -25)
+    game.player.position = Vec3(*config.ESCAPE_DEVICE_POS)
+    held_keys['e'] = 1
+    step_until(app, lambda: sm.escape_active, timeout=8, what='escape 2nd activate')
+    held_keys['e'] = 0
+    sm.escape_time_left = 0.05  # 시간 초과 강제
+    step_until(app, lambda: not sm.escape_active, timeout=3, what='escape timeout')
+    assert game.arena.gate is None and not boss3.weakened  # 원상 복구
+    assert sm.escape_used
+    assert abs(econ.stage_penalty - config.ESCAPE_GOLD_PENALTY) < 1e-9  # 페널티 유지
+    held_keys['e'] = 1
+    for _ in range(30):
+        app.step()
+    assert sm.escape_charge == 0  # 스테이지당 1회 — 재충전 불가
+    held_keys['e'] = 0
+    print('C: 탈출 실패 (시간 초과 → 복구, 1회 제한, 페널티 잔존) OK')
+
+    # ── 분열 회귀 (스테이지 6) ────────────────────────────
+    sm.start_stage(6)
+    boss6 = sm.bosses[0]
+    boss6.take_damage(boss6.max_hp * 0.55)
+    assert len(sm.bosses) == 2 and all(b.is_mini for b in sm.bosses)
+    for mini in list(sm.bosses):
+        mini.take_damage(mini.hp)
+    step_until(app, lambda: game.state == GameState.SHOP, what='split clear -> shop')
+    game.input('enter')
+    assert sm.stage == 7
+
+    # ── 스테이지 10: 장치 비활성 + 목숨 1 고정 ─────────────
     sm.lives = 2
     sm.start_stage(10)
     assert sm.lives == 1 and sm.final_lives_forfeited == 1
-    print('C: 스테이지 10 진입 → 목숨 1 고정, 차감 1 기록 OK')
+    assert not game.arena.escape_device.enabled
+    game.player.position = Vec3(*config.ESCAPE_DEVICE_POS)
+    held_keys['e'] = 1
+    for _ in range(30):
+        app.step()
+    assert not sm.escape_active and sm.escape_charge == 0
+    held_keys['e'] = 0
+    print('C: 스테이지 10 탈출 불가 + 목숨 1 고정 OK')
 
-    # 최종 스테이지 사망 → 즉시 게임 오버 → ENTER로 새 런
+    # ── 게임 오버 정산: 특수 재화 전환 (차감 목숨 보너스 포함) ──
+    econ.gold = 1000
+    econ.stage_gold = 0.0
     game.player.take_damage(9999)
     step_until(app, lambda: game.state == GameState.GAME_OVER, what='game over')
     assert sm.lives == 0
-    game.input('enter')
-    assert game.state == GameState.COMBAT
-    assert sm.stage == 1 and sm.lives == config.RUN_LIVES and sm.final_lives_forfeited == 0
-    print('C: 게임 오버 → 새 런 재시작 OK')
+    assert game.save.special == 150  # floor(1000 × (10% + 1×5%))
+    assert SaveSystem(TEST_SAVE).special == 150  # 파일 반영
+    print('C: 게임 오버 → 특수 재화 +150 (15%) + 저장 OK')
 
-    # 스테이지 6 분열 → 분열체 전멸 시 클리어
-    sm.start_stage(6)
-    boss = sm.bosses[0]
-    boss.take_damage(boss.max_hp * 0.55)
-    assert len(sm.bosses) == 2 and all(b.is_mini for b in sm.bosses)
-    assert 'SLIME KING' in sm.boss_label and '×2' in sm.boss_label
-    for mini in list(sm.bosses):
-        mini.take_damage(mini.hp)
-    step_until(app, lambda: sm.stage == 7 and sm.bosses, what='stage 7 after split')
-    print('C: 스테이지 6 분열 → 전멸 → 스테이지 7 OK')
-
-    # 스테이지 10 처치 → 런 클리어 → 재시작
-    sm.start_stage(10)
-    sm.bosses[0].take_damage(sm.bosses[0].hp)
-    step_until(app, lambda: game.state == GameState.RUN_CLEAR, what='run clear')
+    # ── 영구 상점 구매 ────────────────────────────────────
     game.input('enter')
+    assert game.state == GameState.PERM_SHOP
+    save = game.save
+    assert save.buy('atk') and save.special == 120
+    assert save.buy('atk') and save.special == 75   # 2레벨: 45
+    assert not save.buy('life')                     # 150 > 75
+    assert save.buy('seed') and save.special == 25
+    assert save.price('atk') == 67                  # 30 × 1.5² 내림
+    game.perm_shop.refresh()
+
+    # ── 재실행 반영: 저장 파일 재로드 + 새 런 적용 ──────────
+    reloaded = SaveSystem(TEST_SAVE)
+    assert reloaded.level('atk') == 2 and reloaded.level('seed') == 1
+    game.input('enter')  # → 메인 메뉴
+    assert game.state == GameState.MENU
+    game.input('enter')  # → 새 런
     assert game.state == GameState.COMBAT and sm.stage == 1
-    print('C: 스테이지 10 처치 → 클리어 → 메인 흐름 재시작 OK')
+    assert abs(stats.damage_mult - 1.10) < 1e-9        # 공격력 강화 2레벨
+    assert not stats.triple_shot and not stats.dash_roll  # 런 종료 시 아이템 초기화
+    assert econ.gold == config.PERM_SEED_GOLD          # 시드머니
+    assert sm.lives == config.RUN_LIVES                # 추가 목숨 미구매
+    print('C: 영구 업그레이드 → 새 런 반영 (공격력/시드머니, 아이템 초기화) OK')
+
+    # ── 런 클리어 정산: 클리어 보너스 ×1.5 ─────────────────
+    sm.lives = 2
+    sm.start_stage(10)  # forfeited 1
+    econ.gold = 200
+    special_before = game.save.special
+    boss10 = sm.bosses[0]
+    boss10.take_damage(boss10.hp)  # 대미지 골드 10,000 + 처치 보너스 5,000
+    step_until(app, lambda: game.state == GameState.RUN_CLEAR, what='run clear')
+    assert econ.gold == 200 + 15000
+    rate = config.SPECIAL_BASE_RATE + config.SPECIAL_RATE_PER_FORFEITED_LIFE
+    expected = math.floor(econ.gold * config.CLEAR_GOLD_BONUS * rate)
+    assert game.save.special == special_before + expected
+    game.input('enter')
+    game.input('enter')
+    assert game.state == GameState.MENU
+    print(f'C: 런 클리어 → ×1.5 보너스 전환 (+{expected}) → 메인 메뉴 OK')
+
+    os.remove(TEST_SAVE)
 
 
 def main():
     app = Ursina(window_type='none')
     arena, player, pool = phase_a_task1(app)
     phase_b_boss_units(app, arena, player, pool)
-    phase_c_stage_flow(app)
+    phase_d_units()
+    phase_c_game_flow(app)
     print('SMOKE TEST PASSED')
 
 

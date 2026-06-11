@@ -1,16 +1,21 @@
-"""플레이어: WASD 이동(카메라 기준), HP, 대시(Left Shift)."""
+"""플레이어: WASD 이동(카메라 기준), HP, 대시(Left Shift).
+
+능력치는 RunStats를 통해 계산된다 (영구 업그레이드 + 상점 아이템).
+"""
 
 from ursina import Entity, Vec3, color, held_keys, time
 
 import config
+from run_stats import RunStats
 
 
 class Player(Entity):
     """position은 발 위치(y=0이 바닥). 회전은 카메라 리그가 yaw만 동기화한다."""
 
-    def __init__(self, arena, **kwargs):
+    def __init__(self, arena, stats=None, **kwargs):
         super().__init__(**kwargs)
         self.arena = arena
+        self.stats = stats or RunStats()
 
         self.body = Entity(
             parent=self,
@@ -34,7 +39,6 @@ class Player(Entity):
             position=(config.MUZZLE_SIDE, config.MUZZLE_HEIGHT, 0.4),
         )
 
-        self.max_hp = config.PLAYER_MAX_HP
         self.hp = self.max_hp
         self.hit_radius = config.PLAYER_HEIGHT / 2  # 보스 탄환의 구 거리 판정용
 
@@ -61,10 +65,15 @@ class Player(Entity):
 
     @property
     def move_speed(self):
-        """기본 이동 속도 × 슬로우 배율 (점액 장판 등). 대시 속도는 영향 없음."""
+        """기본 속도 × 아이템 배율 × 슬로우 배율. 대시 속도는 영향 없음."""
+        speed = config.PLAYER_MOVE_SPEED * self.stats.move_speed_mult
         if self._slow_timer > 0:
-            return config.PLAYER_MOVE_SPEED * self._slow_mult
-        return config.PLAYER_MOVE_SPEED
+            speed *= self._slow_mult
+        return speed
+
+    @property
+    def max_hp(self):
+        return config.PLAYER_MAX_HP + self.stats.bonus_max_hp
 
     def apply_slow(self, mult, duration):
         """이동 속도 배율 디버프. 장판 위에 있는 동안 매 프레임 갱신된다."""
@@ -93,8 +102,19 @@ class Player(Entity):
         if direction.length() == 0:
             direction = Vec3(self.forward.x, 0, self.forward.z).normalized()
         self._dash_direction = direction
-        self._dash_time_left = config.DASH_DURATION
-        self._dash_cooldown_left = config.DASH_COOLDOWN
+        self._dash_time_left = self.dash_distance / config.DASH_SPEED
+        self._dash_cooldown_left = self.dash_cooldown
+
+    @property
+    def dash_distance(self):
+        """구르기 교본 보유 시 거리 절반."""
+        if self.stats.dash_roll:
+            return config.DASH_DISTANCE * config.ROLL_DISTANCE_MULT
+        return config.DASH_DISTANCE
+
+    @property
+    def dash_cooldown(self):
+        return config.ROLL_COOLDOWN if self.stats.dash_roll else config.DASH_COOLDOWN
 
     @property
     def is_dashing(self):
@@ -103,7 +123,7 @@ class Player(Entity):
     @property
     def dash_cooldown_ratio(self):
         """0=방금 사용, 1=사용 가능. HUD 인디케이터용."""
-        return 1.0 - self._dash_cooldown_left / config.DASH_COOLDOWN
+        return 1.0 - self._dash_cooldown_left / self.dash_cooldown
 
     # ── HP ───────────────────────────────────────────────
     def take_damage(self, amount):

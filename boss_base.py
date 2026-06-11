@@ -108,7 +108,8 @@ class BossBase(Entity):
         self.move_speed = 0.0   # 서브클래스 기본 이동 속도 (배율 적용 전)
         self.alive = True
         self.weakened = False
-        self.on_defeated = None  # stage_manager가 설정: callable(boss)
+        self.on_defeated = None      # stage_manager가 설정: callable(boss)
+        self.on_damage_dealt = None  # 경제 연결: callable(실제 입힌 대미지)
 
         self.patterns = []
         self.current_pattern = None
@@ -131,7 +132,9 @@ class BossBase(Entity):
 
         if self._phase == 'recover':
             self.recover_move(dt)
-            self._phase_timer -= dt
+            # 약화 상태: 공격 빈도 50% 감소 (대기 시간이 절반 속도로 줄어든다)
+            attack_rate = config.BOSS_WEAKEN_ATTACK_MULT if self.weakened else 1.0
+            self._phase_timer -= dt * attack_rate
             if self._phase_timer <= 0:
                 self._start_next_pattern()
         elif self._phase == 'telegraph':
@@ -165,6 +168,8 @@ class BossBase(Entity):
 
     def chase_player(self, dt, speed=None):
         speed = (speed if speed is not None else self.move_speed) * self.speed_mult
+        if self.weakened:
+            speed *= config.BOSS_WEAKEN_SPEED_MULT
         to_player = self.player.world_position - self.world_position
         to_player.y = 0
         distance = to_player.length()
@@ -212,7 +217,10 @@ class BossBase(Entity):
     def take_damage(self, amount):
         if not self.alive:
             return
-        self.hp -= amount
+        dealt = min(amount, self.hp)  # 초과분(오버킬)은 골드 적립에서 제외
+        self.hp -= dealt
+        if self.on_damage_dealt:
+            self.on_damage_dealt(dealt)
         if self.hp <= 0:
             self.hp = 0
             self.die()
@@ -243,6 +251,7 @@ class BossBase(Entity):
             self.current_pattern.cleanup(self)
             self.current_pattern = None
 
-    # ── 약화 상태 (작업 3의 탈출 시스템이 사용) ─────────────
+    # ── 약화 상태 (탈출 장치 작동 중) ──────────────────────
     def set_weakened(self, weakened):
+        """공격 빈도 50% 감소 + 이동 속도 50% 감소. 탈출 제한 시간 동안 유지."""
         self.weakened = weakened

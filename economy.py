@@ -1,5 +1,79 @@
-"""골드 보상 / 영구 재화 전환 등 경제 시스템. 이후 작업에서 구현 예정."""
+"""경제: 골드(런 내 재화) 적립/페널티/정산 + 특수 재화(영구 재화) 전환.
+
+- 대미지 골드는 스테이지 단위로 실시간 적립되고(stage_gold),
+  스테이지 종료 시 페널티 배율을 곱해 보유 골드(gold)로 정산된다.
+- 페널티는 곱연산: 사망 ×0.5, 탈출 장치 ×0.8, 둘 다 ×0.4.
+- 특수 재화 전환은 "보유 골드" 기준 — 상점에서 쓴 골드는 전환되지 않는다.
+"""
+
+import math
+
+import config
 
 
 class Economy:
-    pass
+    def __init__(self):
+        self.gold = 0
+        self.stage_gold = 0.0
+        self.stage_penalty = 1.0
+
+    def start_run(self, seed_gold=0):
+        self.gold = seed_gold
+        self.start_stage()
+
+    def start_stage(self):
+        self.stage_gold = 0.0
+        self.stage_penalty = 1.0
+
+    # ── 적립 ─────────────────────────────────────────────
+    def add_damage_gold(self, damage):
+        """보스(분열체 포함)에게 입힌 대미지 1당 0.1골드, 실시간 적립."""
+        self.stage_gold += damage * config.GOLD_PER_DAMAGE
+
+    def add_kill_bonus(self, boss_total_hp):
+        """처치 보너스: 해당 보스 최대 HP × 0.05 (스테이지당 1회)."""
+        self.stage_gold += boss_total_hp * config.KILL_BONUS_HP_RATIO
+
+    # ── 페널티 (곱연산) ───────────────────────────────────
+    def apply_death_penalty(self):
+        self.stage_penalty *= config.DEATH_GOLD_PENALTY
+
+    def apply_escape_penalty(self):
+        """탈출 장치 작동 순간 확정 — 이후 보스를 처치해도 유지된다."""
+        self.stage_penalty *= config.ESCAPE_GOLD_PENALTY
+
+    # ── 정산 / 소비 ───────────────────────────────────────
+    def settle_stage(self):
+        """스테이지 종료: 적립 골드 × 페널티(내림)를 보유 골드에 더한다."""
+        earned = math.floor(self.stage_gold * self.stage_penalty)
+        self.gold += earned
+        self.start_stage()
+        return earned
+
+    def spend(self, amount):
+        if self.gold < amount:
+            return False
+        self.gold -= amount
+        return True
+
+    @property
+    def display_gold(self):
+        """HUD 표시용: 확정 골드 + 진행 중 스테이지 적립분(페널티 반영)."""
+        return self.gold + math.floor(self.stage_gold * self.stage_penalty)
+
+    # ── 특수 재화 전환 ────────────────────────────────────
+    @staticmethod
+    def conversion_rate(lives_forfeited):
+        """N% = 기본 10% + 최종 스테이지 진입 시 차감된 목숨 × 5%."""
+        return (config.SPECIAL_BASE_RATE
+                + lives_forfeited * config.SPECIAL_RATE_PER_FORFEITED_LIFE)
+
+    def convert_to_special(self, lives_forfeited, cleared):
+        """런 종료: 보유 골드의 N% 전환(소수점 버림).
+
+        클리어 시 보유 골드 ×1.5 적용 후 전환.
+        반환: (전환량, 적용된 비율)
+        """
+        rate = self.conversion_rate(lives_forfeited)
+        base_gold = self.gold * (config.CLEAR_GOLD_BONUS if cleared else 1.0)
+        return math.floor(base_gold * rate), rate

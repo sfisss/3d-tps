@@ -1,7 +1,10 @@
 """진입점 + 게임 상태 머신.
 
-상태: COMBAT(전투), PAUSED(일시정지), GAME_OVER(목숨 소진), RUN_CLEAR(10스테이지 클리어).
-이후 작업에서 상점/탈출 등의 상태가 추가된다.
+상태 흐름:
+  MENU → (ENTER) COMBAT ↔ PAUSED
+  COMBAT → 스테이지 종료(처치/탈출/사망) → SHOP → (ENTER) 다음 스테이지
+  COMBAT → 목숨 0 → GAME_OVER(정산) → (ENTER) PERM_SHOP → (ENTER) MENU
+  COMBAT → 스테이지 10 처치 → RUN_CLEAR(정산) → (ENTER) PERM_SHOP → (ENTER) MENU
 """
 
 from enum import Enum, auto
@@ -12,98 +15,150 @@ import config
 from arena import Arena
 from bullet_pool import BulletPool
 from camera_rig import CameraRig
+from economy import Economy
 from player import Player
+from run_stats import RunStats
+from save_system import SaveSystem
+from shop import PermShop, Shop
 from stage_manager import StageManager
 from ui.hud import HUD
 from weapon import Weapon
 
 
 class GameState(Enum):
+    MENU = auto()
     COMBAT = auto()
     PAUSED = auto()
+    SHOP = auto()
     GAME_OVER = auto()
     RUN_CLEAR = auto()
+    PERM_SHOP = auto()
 
 
 class Game(Entity):
-    def __init__(self, **kwargs):
+    def __init__(self, save_path=None, **kwargs):
         super().__init__(ignore_paused=True, **kwargs)
+        self.save = SaveSystem(save_path)
+        self.stats = RunStats(self.save)
+        self.economy = Economy()
+
         self.arena = Arena()
-        self.player = Player(arena=self.arena, position=config.PLAYER_STAGE_SPAWN)
+        self.player = Player(arena=self.arena, stats=self.stats,
+                             position=config.PLAYER_STAGE_SPAWN)
         self.camera_rig = CameraRig(self.player)
         self.bullet_pool = BulletPool(self.arena)
         self.bullet_pool.register_target(self.player, hit_by='enemy')
         self.weapon = Weapon(self.player, self.camera_rig, self.bullet_pool)
         self.stage_manager = StageManager(
-            self.player, self.arena, self.bullet_pool,
+            self.player, self.arena, self.bullet_pool, self.economy,
+            on_stage_complete=self._on_stage_complete,
             on_game_over=lambda: self.set_state(GameState.GAME_OVER),
             on_run_clear=lambda: self.set_state(GameState.RUN_CLEAR),
         )
-        self.hud = HUD(self.player, self.stage_manager)
+        self.hud = HUD(self.player, self.stage_manager, self.economy)
+        self.shop = Shop(self.economy, self.stats, self.player)
+        self.perm_shop = PermShop(self.save)
+        self._pending_stage = None
 
         # 게임 내 텍스트는 ASCII만 사용 (ursina 기본 폰트가 한글 미지원)
-        self.pause_overlay = Text(
-            'PAUSED\n(ESC: RESUME)',
-            origin=(0, 0),
-            scale=2,
-            color=color.white,
-            background=True,
-            enabled=False,
-            ignore_paused=True,
-        )
-        self.end_overlay = Text(
-            '',
-            origin=(0, 0),
-            scale=2,
-            color=color.white,
-            background=True,
-            enabled=False,
-            ignore_paused=True,
-        )
+        overlay_kwargs = dict(origin=(0, 0), scale=2, color=color.white,
+                              background=True, enabled=False, ignore_paused=True)
+        self.menu_overlay = Text('', **overlay_kwargs)
+        self.pause_overlay = Text('PAUSED\n(ESC: RESUME)', **overlay_kwargs)
+        self.settle_overlay = Text('', **overlay_kwargs)
+        self.settle_overlay.scale = 1.4
 
-        self.state = GameState.COMBAT
-        self._enter_combat()
-        self.stage_manager.start_run()
+        self.state = GameState.MENU
+        self.set_state(GameState.MENU)
 
+    # ── 런 시작 ───────────────────────────────────────────
+    def new_run(self):
+        """새 런: 영구 업그레이드 기반값으로 능력치/경제/스테이지 초기화."""
+        self.stats.reset_run(self.save)
+        self.economy.start_run(seed_gold=self.save.seed_gold)
+        self.stage_manager.start_run(lives=self.save.run_lives)
+        self.set_state(GameState.COMBAT)
+
+    def _on_stage_complete(self, next_stage):
+        """스테이지 종료(처치/탈출/사망 공통) → 상점."""
+        self._pending_stage = next_stage
+        self.set_state(GameState.SHOP)
+
+    def _leave_shop(self):
+        self.stage_manager.start_stage(self._pending_stage)
+        self.set_state(GameState.COMBAT)
+
+    # ── 입력 / 상태 전환 ──────────────────────────────────
     def input(self, key):
         if key == 'escape':
             if self.state == GameState.COMBAT:
                 self.set_state(GameState.PAUSED)
             elif self.state == GameState.PAUSED:
                 self.set_state(GameState.COMBAT)
-        elif key == 'enter' and self.state in (GameState.GAME_OVER, GameState.RUN_CLEAR):
-            self.stage_manager.start_run()
-            self.set_state(GameState.COMBAT)
+        elif key == 'enter':
+            if self.state == GameState.MENU:
+                self.new_run()
+            elif self.state == GameState.SHOP:
+                self._leave_shop()
+            elif self.state in (GameState.GAME_OVER, GameState.RUN_CLEAR):
+                self.set_state(GameState.PERM_SHOP)
+            elif self.state == GameState.PERM_SHOP:
+                self.set_state(GameState.MENU)
+        elif key == 'p' and self.state == GameState.MENU:
+            self.set_state(GameState.PERM_SHOP)
 
     def set_state(self, state):
         self.state = state
-        if state == GameState.COMBAT:
-            self._enter_combat()
-        elif state == GameState.PAUSED:
-            self._enter_paused()
-        elif state == GameState.GAME_OVER:
-            self._enter_end_screen('GAME OVER\n(ENTER: NEW RUN)')
-        elif state == GameState.RUN_CLEAR:
-            self._enter_end_screen(
-                f'CLEAR!\nALL {config.STAGE_COUNT} STAGES COMPLETE\n(ENTER: NEW RUN)'
+        self._hide_screens()
+        in_combat = state in (GameState.COMBAT, GameState.PAUSED)
+        self.hud.enabled = in_combat
+        application.paused = state != GameState.COMBAT
+        self._set_mouse(locked=state == GameState.COMBAT)
+
+        if state == GameState.MENU:
+            self.menu_overlay.text = (
+                '3D TPS BOSS RUSH\n'
+                f'SPECIAL: {self.save.special}\n\n'
+                '[ENTER] START RUN\n'
+                '[P] PERMANENT UPGRADES'
             )
+            self.menu_overlay.enabled = True
+        elif state == GameState.PAUSED:
+            self.pause_overlay.enabled = True
+        elif state == GameState.SHOP:
+            self.shop.open()
+        elif state == GameState.PERM_SHOP:
+            self.perm_shop.open()
+        elif state in (GameState.GAME_OVER, GameState.RUN_CLEAR):
+            self._settle_run(cleared=state == GameState.RUN_CLEAR)
 
-    def _enter_combat(self):
-        application.paused = False
-        self._set_mouse(locked=True)
+    def _hide_screens(self):
+        self.menu_overlay.enabled = False
         self.pause_overlay.enabled = False
-        self.end_overlay.enabled = False
+        self.settle_overlay.enabled = False
+        self.shop.close()
+        self.perm_shop.close()
 
-    def _enter_paused(self):
-        application.paused = True
-        self._set_mouse(locked=False)
-        self.pause_overlay.enabled = True
-
-    def _enter_end_screen(self, message):
-        application.paused = True
-        self._set_mouse(locked=False)
-        self.end_overlay.text = message
-        self.end_overlay.enabled = True
+    # ── 런 종료 정산: 골드 → 특수 재화 ─────────────────────
+    def _settle_run(self, cleared):
+        forfeited = self.stage_manager.final_lives_forfeited
+        special, rate = self.economy.convert_to_special(forfeited, cleared)
+        self.save.add_special(special)
+        lines = ['RUN CLEAR!' if cleared else 'GAME OVER', '']
+        lines.append(f'GOLD HELD: {self.economy.gold}')
+        if cleared:
+            lines.append(f'CLEAR BONUS: x{config.CLEAR_GOLD_BONUS}')
+        lines.append(
+            f'CONVERT {rate * 100:.0f}%'
+            f' (BASE {config.SPECIAL_BASE_RATE * 100:.0f}%'
+            f' + LIVES {forfeited} x {config.SPECIAL_RATE_PER_FORFEITED_LIFE * 100:.0f}%)'
+        )
+        lines.append(f'SPECIAL +{special}  (TOTAL {self.save.special})')
+        lines.append('* GOLD SPENT IN SHOP IS NOT CONVERTED')
+        lines.append('')
+        lines.append('[ENTER] PERMANENT UPGRADES')
+        self.settle_overlay.text = '\n'.join(lines)
+        self.settle_overlay.enabled = True
 
     @staticmethod
     def _set_mouse(locked):

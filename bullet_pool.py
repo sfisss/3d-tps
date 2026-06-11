@@ -36,8 +36,11 @@ class Bullet(Entity):
         self.traveled = 0.0
         self.radius = config.BULLET_RADIUS
         self.faction = 'player'
+        self.pierce = False        # 관통탄: 벽·대상을 관통, 사거리로만 소멸
+        self.hit_targets = set()   # 관통 시 대상당 1회만 타격
 
-    def fire(self, position, direction, damage, faction='player', speed=None, radius=None):
+    def fire(self, position, direction, damage, faction='player',
+             speed=None, radius=None, pierce=False):
         self.world_position = position
         self.direction = direction.normalized()
         self.damage = damage
@@ -47,6 +50,8 @@ class Bullet(Entity):
         self.scale = self.radius * 2
         self.color = FACTION_COLORS[faction]
         self.traveled = 0.0
+        self.pierce = pierce
+        self.hit_targets.clear()
         self.enabled = True
 
     def update(self):
@@ -57,24 +62,28 @@ class Bullet(Entity):
         if self.traveled >= config.BULLET_MAX_RANGE:
             self.despawn()
             return
-        if self.pool.arena.blocks_sphere(self.position, self.radius):
+        if not self.pierce and self.pool.arena.blocks_sphere(self.position, self.radius):
             self.despawn()
             return
 
         # 등록된 대상(보스/플레이어)과 구 거리 검사
         for target in self.pool.targets[self.faction]:
-            if not target.enabled:
+            if not target.enabled or target in self.hit_targets:
                 continue
             center = getattr(target, 'hit_center_world', target.world_position)
             reach = self.radius + target.hit_radius
             if (self.world_position - center).length_squared() <= reach * reach:
                 self.on_hit(target)
-                return
+                if not self.enabled:
+                    return
 
     def on_hit(self, target):
-        """맞은 대상에게 대미지를 전달하고 풀로 반환한다."""
+        """맞은 대상에게 대미지를 전달한다. 관통탄은 계속 비행, 일반탄은 풀로 반환."""
         target.take_damage(self.damage)
-        self.despawn()
+        if self.pierce:
+            self.hit_targets.add(target)
+        else:
+            self.despawn()
 
     def despawn(self):
         if self.enabled:
@@ -100,14 +109,15 @@ class BulletPool:
             if entity in targets:
                 targets.remove(entity)
 
-    def spawn(self, position, direction, damage, faction='player', speed=None, radius=None):
+    def spawn(self, position, direction, damage, faction='player',
+              speed=None, radius=None, pierce=False):
         if self.free:
             bullet = self.free.pop()
         else:
             # 풀 고갈 시 가장 오래된 활성 탄을 재사용
             bullet = self.active.pop(0)
         self.active.append(bullet)
-        bullet.fire(position, direction, damage, faction, speed, radius)
+        bullet.fire(position, direction, damage, faction, speed, radius, pierce)
         return bullet
 
     def release(self, bullet):

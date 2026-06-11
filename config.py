@@ -88,6 +88,75 @@ SLIME_MINI_SCALE = 0.55         # 본체 대비 분열체 크기 배율
 SLIME_MINI_SPEED_MULT = 1.45    # 분열체 이동 속도 배율
 SLIME_MINI_DAMAGE_MULT = 0.6    # 분열체 패턴 대미지 배율
 
+# ── 탈출 시스템 ───────────────────────────────────────────
+ESCAPE_DEVICE_POS = (18, 0, 18)  # 탈출 장치 위치 (아레나 데이터, 고정)
+ESCAPE_DEVICE_RADIUS = 2.5       # 장치 상호작용 가능 거리
+ESCAPE_HOLD_TIME = 3.0           # E키 홀드 시간 (s)
+ESCAPE_TIME_LIMIT = 20.0         # 탈출 제한 시간 (s) = 보스 약화 지속 시간
+ESCAPE_GATE_RADIUS = 2.5         # 탈출구 도달 판정 반경
+ESCAPE_GATE_SIZE = (5, 5)        # 탈출구 표시 크기 (폭, 높이)
+BOSS_WEAKEN_ATTACK_MULT = 0.5    # 약화: 공격 빈도 50% 감소
+BOSS_WEAKEN_SPEED_MULT = 0.5     # 약화: 이동 속도 50% 감소
+
+# ── 경제 (골드: 런 내 재화) ────────────────────────────────
+GOLD_PER_DAMAGE = 0.1            # 보스에게 입힌 대미지 1당 골드
+KILL_BONUS_HP_RATIO = 0.05       # 처치 보너스 = 보스 최대 HP × 비율
+DEATH_GOLD_PENALTY = 0.5         # 사망: 해당 스테이지 골드 배율
+ESCAPE_GOLD_PENALTY = 0.8        # 탈출 장치 작동: 해당 스테이지 골드 배율 (곱연산)
+
+# ── 특수 재화 (영구 재화) ──────────────────────────────────
+SPECIAL_BASE_RATE = 0.10                 # 런 종료 시 보유 골드 전환 비율 (기본 N=10%)
+SPECIAL_RATE_PER_FORFEITED_LIFE = 0.05   # 최종 스테이지 진입 시 차감 목숨 1개당 +5%
+CLEAR_GOLD_BONUS = 1.5                   # 클리어 시 보유 골드 배율 (전환 전 적용)
+
+# ── 런 내 상점 (발라트로 방식) ──────────────────────────────
+SHOP_SLOTS = 3
+SHOP_REROLL_PRICE = 50
+ROLL_DISTANCE_MULT = 0.5         # 구르기: 대시 거리 절반
+ROLL_COOLDOWN = 0.5              # 구르기 쿨다운 (s)
+PIERCE_DAMAGE_BONUS = 1.1        # 관통탄: 대미지 +10%
+TRIPLE_SHOT_DAMAGE_MULT = 0.6    # 산탄: 갈래당 대미지 60%
+TRIPLE_SHOT_SPREAD_DEG = 6       # 산탄 좌우 퍼짐 각도
+
+# 상점 아이템 정의 (데이터 주도 — 항목 추가로 확장)
+SHOP_ITEMS = [
+    {'id': 'power',  'name': 'POWER UP',    'desc': 'Damage +20% (stacks)',          'price': 150,
+     'unique': False, 'effect': {'type': 'mult', 'stat': 'damage_mult', 'value': 1.2}},
+    {'id': 'rapid',  'name': 'RAPID FIRE',  'desc': 'Fire rate +15% (stacks)',       'price': 150,
+     'unique': False, 'effect': {'type': 'mult', 'stat': 'fire_rate_mult', 'value': 1.15}},
+    {'id': 'vital',  'name': 'TRAINING',    'desc': 'Max HP +25 (heal +25)',         'price': 100,
+     'unique': False, 'effect': {'type': 'max_hp', 'value': 25}},
+    {'id': 'medkit', 'name': 'FIRST AID',   'desc': 'Heal 50 HP',                    'price': 80,
+     'unique': False, 'effect': {'type': 'heal', 'value': 50}},
+    {'id': 'light',  'name': 'LIGHTWEIGHT', 'desc': 'Move speed +10%',               'price': 120,
+     'unique': False, 'effect': {'type': 'mult', 'stat': 'move_speed_mult', 'value': 1.1}},
+    {'id': 'roll',   'name': 'COMBAT ROLL', 'desc': 'Dash->roll: half dist, 0.5s CD', 'price': 200,
+     'unique': True,  'effect': {'type': 'flag', 'stat': 'dash_roll'}},
+    {'id': 'pierce', 'name': 'PIERCING SHOT', 'desc': 'Pierce walls/minions, dmg +10%', 'price': 250,
+     'unique': True,  'effect': {'type': 'pierce'}},
+    {'id': 'triple', 'name': 'TRIPLE SHOT', 'desc': '3-way shot, 60% dmg each',      'price': 250,
+     'unique': True,  'effect': {'type': 'flag', 'stat': 'triple_shot'}},
+]
+
+# ── 영구 업그레이드 + 저장 ─────────────────────────────────
+SAVE_PATH = 'save.json'
+PERM_ATK_PER_LEVEL = 0.05        # 공격력 +5%/레벨
+PERM_HP_PER_LEVEL = 10           # 최대 HP +10/레벨
+PERM_EXTRA_LIVES = 1             # 추가 목숨: 최대 목숨 2 → 3
+PERM_SEED_GOLD = 100             # 시드머니: 런 시작 골드 +100/구매
+
+# 영구 업그레이드 정의 (max_level=None은 무제한)
+PERM_UPGRADES = [
+    {'id': 'atk',  'name': 'ATTACK UP',  'desc': '+5% damage / lv',  'max_level': 10,
+     'base_price': 30, 'price_mult': 1.5},
+    {'id': 'hp',   'name': 'VITALITY',   'desc': '+10 max HP / lv',  'max_level': 10,
+     'base_price': 30, 'price_mult': 1.5},
+    {'id': 'life', 'name': 'EXTRA LIFE', 'desc': 'max lives 2 -> 3', 'max_level': 1,
+     'base_price': 150, 'price_mult': 1.0},
+    {'id': 'seed', 'name': 'SEED MONEY', 'desc': '+100 start gold',  'max_level': None,
+     'base_price': 50, 'price_mult': 1.0},
+]
+
 # ── HUD ──────────────────────────────────────────────────
 HUD_HP_BAR_WIDTH = 0.4
 HUD_BAR_HEIGHT = 0.03
@@ -98,3 +167,7 @@ HUD_BOSS_BAR_WIDTH = 0.8        # 보스 HP 바 (화면 상단)
 HUD_BOSS_BAR_HEIGHT = 0.022
 HUD_LIVES_ICON_SIZE = 0.02      # 목숨 아이콘 크기
 HUD_LIVES_MAX_ICONS = 3         # 목숨 아이콘 슬롯 수 (영구 업그레이드 대비)
+HUD_ESCAPE_BAR_WIDTH = 0.25     # 탈출 장치 게이지
+HUD_ESCAPE_BAR_HEIGHT = 0.018
+HUD_ARROW_RADIUS_X = 0.55       # 탈출구 방향 화살표 궤도 (화면 가장자리)
+HUD_ARROW_RADIUS_Y = 0.38

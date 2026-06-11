@@ -1,16 +1,20 @@
 """HUD: 크로스헤어, 플레이어 HP 바, 대시 쿨다운,
-보스 HP 바(상단, 보스 이름), 목숨 아이콘, 스테이지 번호."""
+보스 HP 바(상단, 보스 이름), 목숨 아이콘, 스테이지 번호, 골드,
+탈출 장치 게이지 / 탈출 카운트다운 / 탈출구 방향 화살표."""
 
-from ursina import Entity, Text, camera, color
+import math
+
+from ursina import Entity, Mesh, Text, Vec3, camera, color
 
 import config
 
 
 class HUD(Entity):
-    def __init__(self, player, stage_manager, **kwargs):
+    def __init__(self, player, stage_manager, economy, **kwargs):
         super().__init__(parent=camera.ui, **kwargs)
         self.player = player
         self.stage_manager = stage_manager
+        self.economy = economy
 
         self.crosshair = Entity(
             parent=self,
@@ -99,6 +103,49 @@ class HUD(Entity):
             for i in range(config.HUD_LIVES_MAX_ICONS)
         ]
 
+        # 골드 (우하단)
+        self.gold_label = Text(
+            parent=self, text='', origin=(0.5, 0), position=(0.85, -0.42), scale=1.0,
+            color=color.yellow,
+        )
+
+        # 탈출 장치 게이지 (크로스헤어 아래) + 안내
+        self.escape_hint = Text(
+            parent=self, text='HOLD [E] TO ESCAPE', origin=(0, 0), position=(0, -0.08),
+            scale=0.8, enabled=False,
+        )
+        gauge_y = -0.13
+        self.escape_bg = Entity(
+            parent=self, model='quad', color=color.rgba(0, 0, 0, 0.6),
+            origin=(-0.5, 0), position=(-config.HUD_ESCAPE_BAR_WIDTH / 2, gauge_y),
+            scale=(config.HUD_ESCAPE_BAR_WIDTH, config.HUD_ESCAPE_BAR_HEIGHT),
+            enabled=False,
+        )
+        self.escape_fill = Entity(
+            parent=self, model='quad', color=color.cyan,
+            origin=(-0.5, 0), position=(-config.HUD_ESCAPE_BAR_WIDTH / 2, gauge_y, -0.1),
+            scale=(config.HUD_ESCAPE_BAR_WIDTH, config.HUD_ESCAPE_BAR_HEIGHT),
+            enabled=False,
+        )
+
+        # 탈출 카운트다운 (보스 바 아래)
+        self.escape_timer_label = Text(
+            parent=self, text='', origin=(0, 0), position=(0, 0.37), scale=1.2,
+            color=color.rgb(0.3, 1.0, 0.6), enabled=False,
+        )
+
+        # 탈출구 방향 화살표 (화면 가장자리)
+        self.gate_arrow = Entity(
+            parent=self,
+            model=Mesh(
+                vertices=[Vec3(0, 0.5, 0), Vec3(-0.35, -0.5, 0), Vec3(0.35, -0.5, 0)],
+                mode='triangle',
+            ),
+            color=color.rgb(0.3, 1.0, 0.6),
+            scale=0.05,
+            enabled=False,
+        )
+
     def update(self):
         hp_ratio = self.player.hp / self.player.max_hp
         self.hp_fill.scale_x = config.HUD_HP_BAR_WIDTH * hp_ratio
@@ -119,3 +166,28 @@ class HUD(Entity):
         if boss_alive:
             self.boss_name_label.text = sm.boss_label
             self.boss_fill.scale_x = config.HUD_BOSS_BAR_WIDTH * sm.boss_hp_ratio
+
+        self.gold_label.text = f'GOLD {self.economy.display_gold}'
+
+        # 탈출 장치 게이지 / 안내
+        self.escape_hint.enabled = sm.player_near_device
+        charging = sm.escape_charge > 0
+        self.escape_bg.enabled = charging
+        self.escape_fill.enabled = charging
+        if charging:
+            self.escape_fill.scale_x = config.HUD_ESCAPE_BAR_WIDTH * sm.escape_charge_ratio
+
+        # 탈출 카운트다운 + 탈출구 방향 화살표
+        self.escape_timer_label.enabled = sm.escape_active
+        self.gate_arrow.enabled = sm.escape_active
+        if sm.escape_active:
+            self.escape_timer_label.text = f'ESCAPE {max(0.0, sm.escape_time_left):.1f}s'
+            to_gate = sm.gate_world_position - self.player.world_position
+            bearing = math.degrees(math.atan2(to_gate.x, to_gate.z))
+            relative = bearing - camera.world_rotation_y
+            rad = math.radians(relative)
+            self.gate_arrow.rotation_z = relative
+            self.gate_arrow.position = (
+                math.sin(rad) * config.HUD_ARROW_RADIUS_X,
+                math.cos(rad) * config.HUD_ARROW_RADIUS_Y,
+            )

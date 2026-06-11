@@ -1,37 +1,53 @@
-"""스테이지 진행(10스테이지 보스 러시) + 목숨/게임 오버 흐름 관리.
+"""스테이지 진행(10스테이지 보스 러시) + 목숨/탈출/경제 흐름 관리.
 
-- 이번 작업에서는 모든 스테이지에 슬라임 킹을 재사용한다 (작업 4에서 10종으로 교체).
-- 보스 처치 → 다음 스테이지 / 스테이지 10 처치 → 런 클리어.
-- 사망(스테이지 1~9): 목숨 1 소모 후 즉시 다음 스테이지로 진행 (재도전 없음).
-- 스테이지 10 진입: 목숨 강제 1. 차감된 목숨 수를 기록한다
-  (작업 3의 재화 전환 보너스용: 차감 1개당 +5%).
-- 목숨 0 → 게임 오버 → 스테이지 1부터 새 런.
+- 스테이지 종료 경로: 처치 / 탈출 / 사망 — 모두 골드 정산 후 상점으로
+  이어진다 (on_stage_complete). 최종 스테이지 처치는 런 클리어.
+- 탈출 장치: 스테이지당 1개·1회, E키 3초 홀드로 작동. 작동 시 보스 약화,
+  4면 벽 중 랜덤 1곳에 탈출구 개방, 골드 정산 ×0.8 확정.
+  제한 시간 20초 내 도달 시 목숨 유지로 스테이지 종료, 초과 시 원상 복구.
+  스테이지 10에서는 장치 비활성화.
+- 사망(스테이지 1~9): 골드 ×0.5 정산, 목숨 1 소모 후 다음 스테이지.
+- 스테이지 10 진입: 목숨 강제 1, 차감 수 기록(재화 전환 보너스 +5%/개).
+- 목숨 0 → 게임 오버.
 """
 
-from ursina import Entity, Text, Vec3, color, destroy, time
+import random
+
+from ursina import Entity, Text, Vec3, color, destroy, held_keys, time
 
 import config
+from arena import GATE_DIRECTIONS
 from boss_base import boss_max_hp
 from bosses.slime_king import SlimeKing
 
 
 class StageManager(Entity):
-    def __init__(self, player, arena, bullet_pool,
-                 on_game_over=None, on_run_clear=None, **kwargs):
+    def __init__(self, player, arena, bullet_pool, economy,
+                 on_stage_complete=None, on_game_over=None, on_run_clear=None,
+                 **kwargs):
         super().__init__(**kwargs)
         self.player = player
         self.arena = arena
         self.bullet_pool = bullet_pool
-        self.on_game_over = on_game_over    # callable() — Game이 게임 오버 화면 표시
-        self.on_run_clear = on_run_clear    # callable() — Game이 클리어 화면 표시
+        self.economy = economy
+        self.on_stage_complete = on_stage_complete  # callable(다음 스테이지) — 상점 진입
+        self.on_game_over = on_game_over            # callable() — 게임 오버 정산 화면
+        self.on_run_clear = on_run_clear            # callable() — 클리어 정산 화면
 
         self.hazard_root = Entity(parent=self)  # 점액 등 스테이지 한정 오브젝트
 
         self.stage = 1
         self.lives = config.RUN_LIVES
-        self.final_lives_forfeited = 0  # 스테이지 10 진입 시 차감된 목숨 (작업 3에서 사용)
+        self.final_lives_forfeited = 0  # 스테이지 10 진입 시 차감된 목숨 (전환 보너스용)
         self.bosses = []                # 살아 있는 보스 (분열 시 2체 이상)
         self.stage_boss_max_hp = boss_max_hp(1)  # HUD 보스 바 기준값
+
+        # 탈출 장치 상태
+        self.escape_used = False        # 스테이지당 1회만
+        self.escape_active = False
+        self.escape_charge = 0.0
+        self.escape_time_left = 0.0
+        self.player_near_device = False
 
         self._pending_action = None     # 전환 대기 중 실행할 함수
         self._pending_timer = 0.0
@@ -42,8 +58,8 @@ class StageManager(Entity):
         self._banner_timer = 0.0
 
     # ── 런 / 스테이지 시작 ────────────────────────────────
-    def start_run(self):
-        self.lives = config.RUN_LIVES
+    def start_run(self, lives=config.RUN_LIVES):
+        self.lives = lives
         self.final_lives_forfeited = 0
         self.start_stage(1)
 
@@ -51,9 +67,13 @@ class StageManager(Entity):
         self.stage = n
         self._pending_action = None
         self._clear_stage_objects()
+        self.economy.start_stage()
+        self._reset_escape()
+        # 최종 스테이지: 탈출 장치 미배치
+        self.arena.set_device_active(n < config.STAGE_COUNT)
 
         if n >= config.STAGE_COUNT:
-            # 최종 스테이지: 목숨 강제 1, 차감분 기록 (작업 3 보너스: 1개당 +5%)
+            # 최종 스테이지: 목숨 강제 1, 차감분 기록 (재화 전환 보너스 +5%/개)
             self.final_lives_forfeited += max(0, self.lives - config.FINAL_STAGE_LIVES)
             self.lives = config.FINAL_STAGE_LIVES
 
@@ -78,6 +98,9 @@ class StageManager(Entity):
     def _track_boss(self, boss):
         boss.on_defeated = self._on_boss_gone
         boss.on_split = self._on_boss_split
+        boss.on_damage_dealt = self.economy.add_damage_gold
+        if self.escape_active:
+            boss.set_weakened(True)  # 약화 시간 중 분열한 개체도 약화 상태로
         self.bosses.append(boss)
 
     # ── 보스 이벤트 ───────────────────────────────────────
@@ -90,16 +113,25 @@ class StageManager(Entity):
             self.bosses.remove(boss)
         if self.bosses or self._pending_action:
             return
-        # 마지막 보스 처치 = 스테이지 클리어
+        # 마지막 보스 처치 = 스테이지 클리어 (탈출 페널티는 적용된 채 유지)
+        self.economy.add_kill_bonus(self.stage_boss_max_hp)
+        self._finish_stage(f'STAGE {self.stage} CLEAR')
+
+    def _finish_stage(self, banner_text):
+        """처치/탈출 공통: 정산 후 상점(다음 스테이지) 또는 런 클리어."""
+        self.escape_active = False
+        self.arena.close_gate()
+        self.economy.settle_stage()
         if self.stage >= config.STAGE_COUNT:
             if self.on_run_clear:
                 self.on_run_clear()
         else:
-            self._show_banner(f'STAGE {self.stage} CLEAR')
-            self._schedule(lambda: self.start_stage(self.stage + 1),
+            self._show_banner(banner_text)
+            next_stage = self.stage + 1
+            self._schedule(lambda: self.on_stage_complete(next_stage),
                            config.STAGE_CLEAR_DELAY)
 
-    # ── 사망 / 전환 ───────────────────────────────────────
+    # ── 매 프레임 ─────────────────────────────────────────
     def update(self):
         if self._banner_timer > 0:
             self._banner_timer -= time.dt
@@ -115,17 +147,85 @@ class StageManager(Entity):
 
         if self.player.enabled and self.player.hp <= 0:
             self._handle_player_death()
+            return
 
+        self._update_escape(time.dt)
+
+    # ── 탈출 시스템 ───────────────────────────────────────
+    def _reset_escape(self):
+        self.escape_used = False
+        self.escape_active = False
+        self.escape_charge = 0.0
+        self.escape_time_left = 0.0
+        self.player_near_device = False
+        self.arena.close_gate()
+
+    def _update_escape(self, dt):
+        device_ok = (
+            self.stage < config.STAGE_COUNT
+            and not self.escape_used
+            and self.player.enabled
+        )
+        near = False
+        if device_ok:
+            to_device = self.player.world_position - self.arena.device_position
+            to_device.y = 0
+            near = to_device.length() <= config.ESCAPE_DEVICE_RADIUS
+            if near and held_keys['e']:
+                self.escape_charge += dt
+                if self.escape_charge >= config.ESCAPE_HOLD_TIME:
+                    self._activate_escape()
+            else:
+                self.escape_charge = 0.0
+        else:
+            self.escape_charge = 0.0
+        self.player_near_device = near
+
+        if self.escape_active:
+            self.escape_time_left -= dt
+            to_gate = self.player.world_position - self.gate_world_position
+            to_gate.y = 0
+            if to_gate.length() <= config.ESCAPE_GATE_RADIUS:
+                self._finish_stage('ESCAPED')  # 목숨 유지, 처치 보너스 없음
+            elif self.escape_time_left <= 0:
+                self._fail_escape()
+
+    def _activate_escape(self):
+        self.escape_used = True
+        self.escape_active = True
+        self.escape_charge = 0.0
+        self.escape_time_left = config.ESCAPE_TIME_LIMIT
+        self.economy.apply_escape_penalty()  # 작동 순간 확정 — 처치해도 유지
+        direction = random.choice(list(GATE_DIRECTIONS))
+        self.arena.open_gate(direction)
+        for boss in self.bosses:
+            boss.set_weakened(True)
+        self._show_banner(f'ESCAPE GATE OPEN: {direction.upper()}')
+
+    def _fail_escape(self):
+        """시간 초과: 탈출구 닫힘 + 보스 원상 복구. 장치는 재사용 불가."""
+        self.escape_active = False
+        self.arena.close_gate()
+        for boss in self.bosses:
+            boss.set_weakened(False)
+        self._show_banner('GATE CLOSED')
+
+    # ── 사망 ─────────────────────────────────────────────
     def _handle_player_death(self):
         self.player.enabled = False  # 사망 연출: 숨김 + 조작/피격 정지
+        self.escape_active = False
+        self.arena.close_gate()
+        self.economy.apply_death_penalty()
         self.lives -= 1
+        self.economy.settle_stage()
         if self.lives <= 0:
             if self.on_game_over:
                 self.on_game_over()
         else:
-            # 스테이지 1~9 사망: 같은 스테이지 재도전 없이 즉시 다음으로
-            self._show_banner('LIFE -1')  # 기본 폰트가 한글 미지원이라 ASCII 사용
-            self._schedule(lambda: self.start_stage(self.stage + 1),
+            # 스테이지 1~9 사망: 같은 스테이지 재도전 없이 상점 → 다음 스테이지
+            self._show_banner('LIFE -1')
+            next_stage = self.stage + 1
+            self._schedule(lambda: self.on_stage_complete(next_stage),
                            config.DEATH_ADVANCE_DELAY)
 
     def _schedule(self, action, delay):
@@ -152,3 +252,11 @@ class StageManager(Entity):
         if len(self.bosses) > 1:
             name += f' ×{len(self.bosses)}'
         return name
+
+    @property
+    def escape_charge_ratio(self):
+        return min(1.0, self.escape_charge / config.ESCAPE_HOLD_TIME)
+
+    @property
+    def gate_world_position(self):
+        return self.arena.gate_position(self.arena.gate_direction)

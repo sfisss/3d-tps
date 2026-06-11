@@ -1,5 +1,78 @@
-"""영구 재화 저장/로드. 이후 작업에서 구현 예정."""
+"""영구 업그레이드 + 저장 (save.json).
+
+특수 재화 보유량과 영구 업그레이드 레벨을 JSON 1파일에 저장하고,
+게임 시작 시 로드해 새 런에 적용한다. 업그레이드 정의는
+config.PERM_UPGRADES (데이터 주도).
+"""
+
+import json
+import os
+
+import config
 
 
 class SaveSystem:
-    pass
+    def __init__(self, path=None):
+        self.path = path or config.SAVE_PATH
+        self.special = 0
+        self.upgrades = {u['id']: 0 for u in config.PERM_UPGRADES}
+        self.load()
+
+    # ── 저장 / 로드 ───────────────────────────────────────
+    def load(self):
+        if not os.path.exists(self.path):
+            return
+        try:
+            with open(self.path, encoding='utf-8') as f:
+                data = json.load(f)
+        except (json.JSONDecodeError, OSError):
+            return  # 손상된 저장 파일은 무시하고 새로 시작
+        self.special = int(data.get('special', 0))
+        for uid, level in data.get('upgrades', {}).items():
+            if uid in self.upgrades:
+                self.upgrades[uid] = int(level)
+
+    def save(self):
+        with open(self.path, 'w', encoding='utf-8') as f:
+            json.dump({'special': self.special, 'upgrades': self.upgrades}, f, indent=2)
+
+    # ── 업그레이드 ────────────────────────────────────────
+    @staticmethod
+    def upgrade_def(uid):
+        return next(u for u in config.PERM_UPGRADES if u['id'] == uid)
+
+    def level(self, uid):
+        return self.upgrades[uid]
+
+    def price(self, uid):
+        """다음 레벨 가격: 기본가 × 배율^현재레벨 (내림)."""
+        upgrade = self.upgrade_def(uid)
+        return int(upgrade['base_price'] * upgrade['price_mult'] ** self.level(uid))
+
+    def is_maxed(self, uid):
+        max_level = self.upgrade_def(uid)['max_level']
+        return max_level is not None and self.level(uid) >= max_level
+
+    def buy(self, uid):
+        if self.is_maxed(uid):
+            return False
+        cost = self.price(uid)
+        if self.special < cost:
+            return False
+        self.special -= cost
+        self.upgrades[uid] += 1
+        self.save()
+        return True
+
+    def add_special(self, amount):
+        self.special += amount
+        self.save()
+
+    # ── 새 런 적용값 ──────────────────────────────────────
+    @property
+    def run_lives(self):
+        return config.RUN_LIVES + self.level('life') * config.PERM_EXTRA_LIVES
+
+    @property
+    def seed_gold(self):
+        return self.level('seed') * config.PERM_SEED_GOLD
