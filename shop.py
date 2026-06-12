@@ -24,8 +24,6 @@ def apply_item(item, stats, player):
     elif kind == 'max_hp':
         stats.bonus_max_hp += effect['value']
         player.heal(effect['value'])  # 즉시 그만큼 회복
-    elif kind == 'heal':
-        player.heal(effect['value'])
     elif kind == 'pierce':
         stats.pierce = True
         stats.damage_mult *= config.PIERCE_DAMAGE_BONUS

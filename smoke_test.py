@@ -398,7 +398,7 @@ def phase_c_game_flow(app):
     # ── 상점: 구매 / 리롤 / 효과 적용 ─────────────────────
     shop = game.shop
     econ.gold = 1000
-    shop.offers = [by_id['power'], by_id['triple'], by_id['medkit']]
+    shop.offers = [by_id['power'], by_id['triple'], by_id['light']]
     shop.refresh()
     assert shop.buy(0) and abs(stats.damage_mult - 1.2) < 1e-9
     assert econ.gold == 1000 - by_id['power']['price']
@@ -422,11 +422,11 @@ def phase_c_game_flow(app):
     pool.clear_active()
     print('C: 상점 구매/리롤/매진 + 산탄(3갈래 60%) OK')
 
-    game.player.hp = game.player.max_hp - 30  # HP 스테이지 간 유지 확인용
+    game.player.hp = game.player.max_hp - 30
     game.input('enter')  # 상점 → 다음 스테이지
     assert game.state == GameState.COMBAT and sm.stage == 2
-    assert game.player.hp == game.player.max_hp - 30  # 생존 전환은 풀회복 없음
-    print('C: 스테이지 간 HP 유지 (생존 전환 시 풀회복 없음) OK')
+    assert game.player.hp == game.player.max_hp  # 스테이지 전환 시 풀회복
+    print('C: 상점 → 다음 스테이지 (풀회복) OK')
 
     # ── 관통탄: 명중 후 계속 비행 + 대상당 1회 타격 + 벽 관통 ──
     boss2 = sm.bosses[0]

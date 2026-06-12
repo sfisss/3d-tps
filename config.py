@@ -325,8 +325,6 @@ SHOP_ITEMS = [
      'unique': False, 'effect': {'type': 'mult', 'stat': 'fire_rate_mult', 'value': 1.15}},
     {'id': 'vital',  'name': 'TRAINING',    'desc': 'Max HP +25 (heal +25)',         'price': 50,
      'unique': False, 'effect': {'type': 'max_hp', 'value': 25}},
-    {'id': 'medkit', 'name': 'FIRST AID',   'desc': 'Heal 50 HP',                    'price': 40,
-     'unique': False, 'effect': {'type': 'heal', 'value': 50}},
     {'id': 'light',  'name': 'LIGHTWEIGHT', 'desc': 'Move speed +10%',               'price': 60,
      'unique': False, 'effect': {'type': 'mult', 'stat': 'move_speed_mult', 'value': 1.1}},
     {'id': 'roll',   'name': 'COMBAT ROLL', 'desc': 'Dash->roll: half dist, 0.5s CD', 'price': 100,
