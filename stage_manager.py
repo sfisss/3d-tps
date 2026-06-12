@@ -2,10 +2,10 @@
 
 - 스테이지 종료 경로: 처치 / 탈출 / 사망 — 모두 골드 정산 후 상점으로
   이어진다 (on_stage_complete). 최종 스테이지 처치는 런 클리어.
-- 탈출 장치: 스테이지당 1개·1회, E키 3초 홀드로 작동. 작동 시 보스 약화,
+- 탈출 기믹: 보스마다 다른 수행 목표 (escape_gimmick.py). 완료 순간 보스 약화,
   4면 벽 중 랜덤 1곳에 탈출구 개방, 골드 정산 ×0.8 확정.
   제한 시간 20초 내 도달 시 목숨 유지로 스테이지 종료, 초과 시 원상 복구.
-  스테이지 10에서는 장치 비활성화.
+  탈출구 개방은 스테이지당 1회. 스테이지 10에서는 기믹 미배치(탈출 불가).
 - 사망(스테이지 1~9): 골드 ×0.5 정산, 목숨 1 소모 후 다음 스테이지.
 - 스테이지 10 진입: 목숨 강제 1, 차감 수 기록(재화 전환 보너스 +5%/개).
 - 목숨 0 → 게임 오버.
@@ -13,7 +13,7 @@
 
 import random
 
-from ursina import Entity, Text, Vec3, color, destroy, held_keys, time
+from ursina import Entity, Text, Vec3, color, destroy, time
 
 import config
 import fx
@@ -21,6 +21,7 @@ from arena import GATE_DIRECTIONS
 from boss_base import boss_max_hp
 from bosses import BOSS_ROSTER
 from bosses.slime_king import SlimeKing
+from escape_gimmick import gimmick_for
 
 
 class StageManager(Entity):
@@ -46,12 +47,11 @@ class StageManager(Entity):
         # 런 시작 시 셔플로 교체된다 (기본값: 스테이지 직접 시작용)
         self.boss_order = [SlimeKing] * config.STAGE_COUNT
 
-        # 탈출 장치 상태
-        self.escape_used = False        # 스테이지당 1회만
+        # 탈출 기믹/탈출구 상태
+        self.gimmick = None             # 현재 스테이지의 탈출 기믹 (스테이지 10은 None)
+        self.escape_used = False        # 탈출구 개방은 스테이지당 1회
         self.escape_active = False
-        self.escape_charge = 0.0
         self.escape_time_left = 0.0
-        self.player_near_device = False
 
         self._pending_action = None     # 전환 대기 중 실행할 함수
         self._pending_timer = 0.0
@@ -83,13 +83,10 @@ class StageManager(Entity):
         keep_clear = [
             Vec3(*config.PLAYER_STAGE_SPAWN),
             Vec3(*config.BOSS_STAGE_SPAWN),
-            Vec3(*config.ESCAPE_DEVICE_POS),
         ] + [self.arena.gate_position(d) for d in GATE_DIRECTIONS]
         self.arena.spawn_obstacles(keep_clear=keep_clear)
 
         self._reset_escape()
-        # 최종 스테이지: 탈출 장치 미배치
-        self.arena.set_device_active(n < config.STAGE_COUNT)
 
         if n >= config.STAGE_COUNT:
             # 최종 스테이지: 목숨 강제 1, 차감분 기록 (재화 전환 보너스 +5%/개)
@@ -104,9 +101,19 @@ class StageManager(Entity):
             position=Vec3(*config.BOSS_STAGE_SPAWN),
         )
         self._track_boss(boss)
+
+        # 탈출 기믹: 보스별 수행 목표 — 최종 스테이지는 미배치 (탈출 불가)
+        if n < config.STAGE_COUNT:
+            gimmick_cls = gimmick_for(boss_cls)
+            if gimmick_cls:
+                self.gimmick = gimmick_cls(self)
+
         self._show_banner(f'STAGE {n}/{config.STAGE_COUNT}')
 
     def _clear_stage_objects(self):
+        if self.gimmick:
+            self.gimmick.despawn()
+            self.gimmick = None
         self.bullet_pool.clear_active()
         for boss in list(self.bosses):
             boss.despawn()
@@ -174,58 +181,40 @@ class StageManager(Entity):
     def _reset_escape(self):
         self.escape_used = False
         self.escape_active = False
-        self.escape_charge = 0.0
         self.escape_time_left = 0.0
-        self.player_near_device = False
         self.arena.close_gate()
 
     def _update_escape(self, dt):
-        device_ok = (
-            self.stage < config.STAGE_COUNT
-            and not self.escape_used
-            and self.player.enabled
-        )
-        near = False
-        if device_ok:
-            to_device = self.player.world_position - self.arena.device_position
-            to_device.y = 0
-            near = to_device.length() <= config.ESCAPE_DEVICE_RADIUS
-            if near and held_keys['e']:
-                self.escape_charge += dt
-                if self.escape_charge >= config.ESCAPE_HOLD_TIME:
-                    self._activate_escape()
-            else:
-                self.escape_charge = 0.0
-        else:
-            self.escape_charge = 0.0
-        self.player_near_device = near
+        if not self.escape_active:
+            return
+        self.escape_time_left -= dt
+        to_gate = self.player.world_position - self.gate_world_position
+        to_gate.y = 0
+        if to_gate.length() <= config.ESCAPE_GATE_RADIUS:
+            self._finish_stage('ESCAPED')  # 목숨 유지, 처치 보너스 없음
+        elif self.escape_time_left <= 0:
+            self._fail_escape()
 
-        if self.escape_active:
-            self.escape_time_left -= dt
-            to_gate = self.player.world_position - self.gate_world_position
-            to_gate.y = 0
-            if to_gate.length() <= config.ESCAPE_GATE_RADIUS:
-                self._finish_stage('ESCAPED')  # 목숨 유지, 처치 보너스 없음
-            elif self.escape_time_left <= 0:
-                self._fail_escape()
-
-    def _activate_escape(self):
+    def open_escape(self):
+        """기믹 완료: 골드 페널티 확정 + 탈출구 개방 + 보스 약화 (1회 한정)."""
+        if (self.escape_used or self.stage >= config.STAGE_COUNT
+                or self._pending_action or not self.bosses):
+            return
         self.escape_used = True
         self.escape_active = True
-        self.escape_charge = 0.0
         self.escape_time_left = config.ESCAPE_TIME_LIMIT
-        self.economy.apply_escape_penalty()  # 작동 순간 확정 — 처치해도 유지
+        self.economy.apply_escape_penalty()  # 개방 순간 확정 — 처치해도 유지
         direction = random.choice(list(GATE_DIRECTIONS))
         self.arena.open_gate(direction)
         for boss in self.bosses:
             boss.set_weakened(True)
-        fx.burst(self.arena.device_position + Vec3(0, 1.5, 0), color.cyan,
+        fx.burst(self.player.world_position + Vec3(0, 1.5, 0), color.cyan,
                  count=10, speed=7)
         fx.play_sound('escape_open')
         self._show_banner(f'ESCAPE GATE OPEN: {direction.upper()}')
 
     def _fail_escape(self):
-        """시간 초과: 탈출구 닫힘 + 보스 원상 복구. 장치는 재사용 불가."""
+        """시간 초과: 탈출구 닫힘 + 보스 원상 복구. 재개방 불가."""
         self.escape_active = False
         self.arena.close_gate()
         for boss in self.bosses:
@@ -274,10 +263,6 @@ class StageManager(Entity):
         if len(self.bosses) > 1:
             name += f' ×{len(self.bosses)}'
         return name
-
-    @property
-    def escape_charge_ratio(self):
-        return min(1.0, self.escape_charge / config.ESCAPE_HOLD_TIME)
 
     @property
     def gate_world_position(self):

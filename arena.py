@@ -1,11 +1,12 @@
-"""아레나: 바닥 + 경계 벽 + 탈출 장치/탈출구 + 랜덤 장애물.
+"""아레나: 바닥 + 경계 벽 + 탈출구 + 랜덤 장애물.
 
 - 모양 변형: 'square'(기본 사각) / 'circle'(원형 — 리바이어던·시계탑 수호자).
   원형은 벽 세그먼트 링으로 표현하고, 경계 판정은 반지름 기반으로 처리한다.
 - 얕은 물(water): 리바이어던 전용 비주얼 (게임플레이 영향 없음).
 - 충돌: 벽/바닥/장애물에 box collider(카메라 보정·조준 레이캐스트용),
   탄환·이동은 물리 엔진 없이 blocks_sphere()/clamp_inside()로 처리.
-- 장애물: 스테이지 진입 시 4~8개 랜덤 기둥. 탈출 장치 위치는 고정.
+- 장애물: 스테이지 진입 시 4~8개 랜덤 기둥.
+- 탈출구: 기믹 완료 시 stage_manager가 open_gate()로 연다 (escape_gimmick.py).
 """
 
 import math
@@ -46,16 +47,6 @@ class Arena(Entity):
             collider='box',
         )
 
-        # 탈출 장치 (고정 위치 — 스테이지 10에서는 stage_manager가 비활성화)
-        self.escape_device = Entity(parent=self, position=Vec3(*config.ESCAPE_DEVICE_POS))
-        Entity(
-            parent=self.escape_device, model='cube', color=color.rgb(0.2, 0.5, 0.6),
-            scale=(0.9, 1.6, 0.9), position=(0, 0.8, 0),
-        )
-        Entity(
-            parent=self.escape_device, model='sphere', color=color.cyan, unlit=True,
-            scale=0.5, position=(0, 1.9, 0),
-        )
         self.gate = None
         self.gate_direction = None
         self.walls = []
@@ -223,14 +214,7 @@ class Arena(Entity):
                 position.z = obstacle.z + dz / dist * reach
         return position
 
-    # ── 탈출 장치 / 탈출구 ────────────────────────────────
-    @property
-    def device_position(self):
-        return self.escape_device.world_position
-
-    def set_device_active(self, active):
-        self.escape_device.enabled = active
-
+    # ── 탈출구 ────────────────────────────────────────────
     def gate_position(self, direction):
         """탈출구(벽 안쪽 면 중앙)의 바닥 기준 월드 좌표."""
         unit = GATE_DIRECTIONS[direction]

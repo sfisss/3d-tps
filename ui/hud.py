@@ -1,6 +1,6 @@
 """HUD: 크로스헤어, 플레이어 HP 바, 대시 쿨다운,
 보스 HP 바(상단, 보스 이름), 목숨 아이콘, 스테이지 번호, 골드,
-탈출 장치 게이지 / 탈출 카운트다운 / 탈출구 방향 화살표."""
+탈출 기믹 진행도 / 탈출 카운트다운 / 탈출구 방향 화살표."""
 
 import math
 
@@ -109,23 +109,10 @@ class HUD(Entity):
             color=color.yellow,
         )
 
-        # 탈출 장치 게이지 (크로스헤어 아래) + 안내
-        self.escape_hint = Text(
-            parent=self, text='HOLD [E] TO ESCAPE', origin=(0, 0), position=(0, -0.08),
-            scale=0.8, enabled=False,
-        )
-        gauge_y = -0.13
-        self.escape_bg = Entity(
-            parent=self, model='quad', color=color.rgba(0, 0, 0, 0.6),
-            origin=(-0.5, 0), position=(-config.HUD_ESCAPE_BAR_WIDTH / 2, gauge_y),
-            scale=(config.HUD_ESCAPE_BAR_WIDTH, config.HUD_ESCAPE_BAR_HEIGHT),
-            enabled=False,
-        )
-        self.escape_fill = Entity(
-            parent=self, model='quad', color=color.cyan,
-            origin=(-0.5, 0), position=(-config.HUD_ESCAPE_BAR_WIDTH / 2, gauge_y, -0.1),
-            scale=(config.HUD_ESCAPE_BAR_WIDTH, config.HUD_ESCAPE_BAR_HEIGHT),
-            enabled=False,
+        # 탈출 기믹 목표/진행도 (좌상단, 목숨 아이콘 아래)
+        self.gimmick_label = Text(
+            parent=self, text='', position=(-0.85, 0.37), scale=0.7,
+            color=color.cyan, enabled=False,
         )
 
         # 탈출 카운트다운 (보스 바 아래)
@@ -169,13 +156,13 @@ class HUD(Entity):
 
         self.gold_label.text = f'GOLD {self.economy.display_gold}'
 
-        # 탈출 장치 게이지 / 안내
-        self.escape_hint.enabled = sm.player_near_device
-        charging = sm.escape_charge > 0
-        self.escape_bg.enabled = charging
-        self.escape_fill.enabled = charging
-        if charging:
-            self.escape_fill.scale_x = config.HUD_ESCAPE_BAR_WIDTH * sm.escape_charge_ratio
+        # 탈출 기믹 목표/진행도 (개방 후에는 카운트다운으로 대체)
+        gimmick = sm.gimmick
+        show_gimmick = gimmick is not None and not sm.escape_used
+        self.gimmick_label.enabled = show_gimmick
+        if show_gimmick:
+            self.gimmick_label.text = (
+                f'ESCAPE: {gimmick.hud_label} [{gimmick.progress}/{gimmick.required}]')
 
         # 탈출 카운트다운 + 탈출구 방향 화살표
         self.escape_timer_label.enabled = sm.escape_active

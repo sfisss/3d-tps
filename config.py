@@ -117,7 +117,8 @@ FLAME_CHARGE_DAMAGE = 22             # 직선 돌진
 FLAME_CHARGE_SPEED = 28
 FLAME_CHARGE_RANGE = 18
 FLAME_CHARGE_WIDTH = 2.6             # 돌진 경로 판정 폭
-FLAME_CHARGE_RECOVERY = 1.6
+FLAME_CHARGE_RECOVERY = 1.6          # 돌진은 참격과 교대 — 예고/회복 합산 약 5초
+                                     # 주기로 돌아와 석주 기믹을 15초 내 2회 유도 가능
 FLAME_RECHARGE_TELEGRAPH = 0.4       # 후반 연속 돌진 사이 재조준 예고
 FLAME_SLASH_COUNT = 5                # 부채꼴 참격파 투사체 수
 FLAME_SLASH_SPREAD = 60              # 부채꼴 전체 각도
@@ -287,14 +288,36 @@ CLOCK_FREEZE_AFTER = 0.5             # 후반: 발사 후 정지까지 시간
 CLOCK_FREEZE_DURATION = 1.2          # 정지 시간 → 일제 재가속
 
 # ── 탈출 시스템 ───────────────────────────────────────────
-ESCAPE_DEVICE_POS = (18, 0, 18)  # 탈출 장치 위치 (아레나 데이터, 고정)
-ESCAPE_DEVICE_RADIUS = 2.5       # 장치 상호작용 가능 거리
-ESCAPE_HOLD_TIME = 3.0           # E키 홀드 시간 (s)
 ESCAPE_TIME_LIMIT = 20.0         # 탈출 제한 시간 (s) = 보스 약화 지속 시간
 ESCAPE_GATE_RADIUS = 2.5         # 탈출구 도달 판정 반경
 ESCAPE_GATE_SIZE = (5, 5)        # 탈출구 표시 크기 (폭, 높이)
 BOSS_WEAKEN_ATTACK_MULT = 0.5    # 약화: 공격 빈도 50% 감소
 BOSS_WEAKEN_SPEED_MULT = 0.5     # 약화: 이동 속도 50% 감소
+
+# ── 탈출 기믹 (보스별 수행 목표 — escape_gimmick.py) ────────
+# 기믹 오브젝트는 발광으로 구분되고 보스 조준 사선 밖(가장자리/벽면/상공)에
+# 배치된다. 골드 페널티(×0.8)는 마지막 목표 달성(탈출구 개방) 순간 확정.
+GIMMICK_EDGE_MARGIN = 3.0        # 가장자리 띠 배치: 벽에서 이 거리 (장애물 금지 띠 안)
+GIMMICK_TARGET_HP = 9            # 사격 표적 기본 HP (기본 공격력 3발)
+GIMMICK_SLIME_CRYSTALS = 3       # 슬라임 킹: 점액 결정
+GIMMICK_PILLAR_COUNT = 2         # 화염 기사: 낡은 석주 (돌진 충돌로 붕괴)
+GIMMICK_PILLAR_RADIUS = 1.2      # 석주 돌진 충돌 판정 반경
+GIMMICK_ORBIT_COUNT = 3          # 크리스탈 고르곤: 궤도 비행 부유 수정
+GIMMICK_ORBIT_RADIUS = 18        # 궤도 반경
+GIMMICK_ORBIT_HEIGHT = 7         # 궤도 고도
+GIMMICK_ORBIT_SPEED = 40         # 궤도 각속도 (도/s)
+GIMMICK_NODE_REQUIRED = 3        # 기계 거미: 4면 벽 전력 노드 중 파괴 수
+GIMMICK_ROD_COUNT = 2            # 뇌운 드래곤: 피뢰침
+GIMMICK_ROD_CATCH_RADIUS = 2.5   # 낙뢰 지점이 이 거리 안이면 피뢰침 적중
+GIMMICK_FLASK_INTERCEPTS = 3     # 역병 의사: 독병 공중 요격 수
+GIMMICK_MIRROR_COUNT = 3         # 거울 인형: 거울
+GIMMICK_MIRROR_STUN = 1.0        # 거울 파괴 보상: 보스 경직 (s)
+GIMMICK_VALVE_COUNT = 3          # 대장장이 골렘: 냉각 밸브 (터치 즉발)
+GIMMICK_VALVE_RADIUS = 1.8       # 밸브 터치 판정 반경
+GIMMICK_CHAIN_COUNT = 3          # 리바이어던: 수직 사슬
+GIMMICK_CHAIN_HP = 15            # 사슬 HP — 표적이 커서 속사로 끊는다 (기본 5발)
+GIMMICK_CHAIN_RADIUS = 1.3       # 사슬 피격 반경 (큰 표적)
+GIMMICK_GEAR_COUNT = 3           # 시계탑 수호자: 톱니 (빨→초→파 순서 사격)
 
 # ── 경제 (골드: 런 내 재화) ────────────────────────────────
 GOLD_PER_DAMAGE = 0.1            # 보스에게 입힌 대미지 1당 골드
@@ -364,7 +387,5 @@ HUD_BOSS_BAR_WIDTH = 0.8        # 보스 HP 바 (화면 상단)
 HUD_BOSS_BAR_HEIGHT = 0.022
 HUD_LIVES_ICON_SIZE = 0.02      # 목숨 아이콘 크기
 HUD_LIVES_MAX_ICONS = 3         # 목숨 아이콘 슬롯 수 (영구 업그레이드 대비)
-HUD_ESCAPE_BAR_WIDTH = 0.25     # 탈출 장치 게이지
-HUD_ESCAPE_BAR_HEIGHT = 0.018
 HUD_ARROW_RADIUS_X = 0.55       # 탈출구 방향 화살표 궤도 (화면 가장자리)
 HUD_ARROW_RADIUS_Y = 0.38

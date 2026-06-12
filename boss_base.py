@@ -121,6 +121,7 @@ class BossBase(Entity):
         self._phase = 'recover'
         self._phase_timer = config.BOSS_FIRST_ATTACK_DELAY / self.speed_mult
         self._contact_timer = 0.0
+        self._stagger_timer = 0.0
 
         bullet_pool.register_target(self, hit_by='player')
 
@@ -144,6 +145,9 @@ class BossBase(Entity):
         if not self.alive:
             return
         dt = time.dt
+        if self._stagger_timer > 0:  # 경직: 이동/패턴 정지
+            self._stagger_timer -= dt
+            return
         self._tick_contact_damage(dt)
 
         if self._phase == 'recover':
@@ -179,6 +183,17 @@ class BossBase(Entity):
         self._phase = 'telegraph'
         self._phase_timer = self.current_pattern.telegraph_time
         self.current_pattern.begin_telegraph(self)
+
+    def stagger(self, duration):
+        """경직: 현재 패턴을 중단하고 duration 동안 행동 정지 (거울 기믹 보상)."""
+        if not self.alive:
+            return
+        if self.current_pattern:
+            self.current_pattern.cleanup(self)
+            self.current_pattern = None
+        self._phase = 'recover'
+        self._phase_timer = max(self._phase_timer, 0.2)
+        self._stagger_timer = duration
 
     @property
     def aim_locked(self):

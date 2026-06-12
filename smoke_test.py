@@ -3,6 +3,7 @@
 A. 작업 1 회귀: 탄환 풀, 충돌 반환, 대시, 피격 인터페이스
 B. 작업 2 유닛: 보스 HP 공식, 패턴 스케줄러/텔레그래프, 점액 슬로우, 분열
 E. 작업 4 유닛: 아레나 변형/장애물, 보스 10종 패턴 루프, 약화/소환물 정리
+F. 탈출 기믹 유닛: 보스별 기믹 10종 완료 → 탈출구 개방 (페널티 시점 포함)
 D. 작업 3 유닛: 경제(적립/페널티/정산/전환), 저장 시스템
 C. 통합 흐름: 메뉴/튜토리얼 → 전투(랜덤 보스) → 탈출/처치/사망 → 상점
    → 정산 → 영구 상점 → 일시정지 메뉴
@@ -14,7 +15,7 @@ import math
 import os
 import time as pytime
 
-from ursina import Entity, Ursina, Vec3, destroy, held_keys
+from ursina import Entity, Ursina, Vec3, destroy
 
 import config
 from boss_base import boss_max_hp, stage_scale
@@ -218,7 +219,7 @@ def phase_e_boss_roster(app, arena, player, pool):
     arena.configure('square')
 
     # 장애물: 개수 범위 + 금지 구역 + 밀어내기
-    keep_clear = [Vec3(*config.PLAYER_STAGE_SPAWN), Vec3(*config.ESCAPE_DEVICE_POS)]
+    keep_clear = [Vec3(*config.PLAYER_STAGE_SPAWN), Vec3(*config.BOSS_STAGE_SPAWN)]
     arena.spawn_obstacles(keep_clear=keep_clear)
     assert (config.OBSTACLE_MIN_COUNT <= len(arena.obstacles)
             <= config.OBSTACLE_MAX_COUNT)
@@ -266,6 +267,173 @@ def phase_e_boss_roster(app, arena, player, pool):
     player.reset(Vec3(0, 0, 0))
     player.enabled = False
     print('E: 보스 10종 검증 통과')
+
+
+def phase_f_gimmicks(app, arena, player, pool):
+    """탈출 기믹 유닛: 보스별 기믹 완료 → 탈출구 개방. 페널티 확정 시점 포함."""
+    from economy import Economy
+    from stage_manager import StageManager
+    from bosses.clockwork import ClockworkGuardian
+    from bosses.crystal_gorgon import CrystalGorgon
+    from bosses.flame_knight import FlameKnight
+    from bosses.forge_golem import ForgeGolem
+    from bosses.leviathan import Leviathan
+    from bosses.mech_spider import MechSpider
+    from bosses.mirror_doll import MirrorDoll
+    from bosses.plague_doctor import PlagueDoctor
+    from bosses.storm_dragon import StormDragon
+
+    player.enabled = True
+    econ = Economy()
+    econ.start_run(0)
+    sm = StageManager(player, arena, pool, econ)
+
+    def begin(boss_cls):
+        """해당 보스로 스테이지 1을 시작하고 (보스, 기믹)을 반환한다."""
+        sm.boss_order = [boss_cls] * config.STAGE_COUNT
+        sm.start_stage(1)
+        boss = sm.bosses[0]
+        boss.position = Vec3(-25, boss.y, -25)  # 테스트 결정성: 보스를 멀리
+        return boss, sm.gimmick
+
+    # ── 화염 기사: 돌진을 석주에 유도 → 붕괴 ───────────────
+    boss, gim = begin(FlameKnight)
+    assert gim is not None and gim.required == config.GIMMICK_PILLAR_COUNT
+
+    def simulate_charge_through(pillar):
+        charge = boss.patterns[0]
+        charge.begin_telegraph(boss)
+        charge.begin_execute(boss)
+        boss.current_pattern = charge
+        boss._phase = 'execute'
+        pos = pillar.world_position
+        boss.position = Vec3(pos.x, boss.y, pos.z)
+        app.step()
+        charge.cleanup(boss)
+        boss.current_pattern = None
+        boss._phase = 'recover'
+
+    simulate_charge_through(gim.pillars[0])
+    assert gim.progress == 1
+    assert abs(econ.stage_penalty - 1.0) < 1e-9  # 일부 달성은 페널티 없음
+    simulate_charge_through(gim.pillars[0])
+    assert sm.escape_active and abs(econ.stage_penalty
+                                    - config.ESCAPE_GOLD_PENALTY) < 1e-9
+    print('F: FLAME KNIGHT 석주 유도 (완료 순간에만 페널티) OK')
+
+    # ── 크리스탈 고르곤: 궤도 수정 — 이동 확인 후 격파 ──────
+    boss, gim = begin(CrystalGorgon)
+    before = [Vec3(t.world_position) for t in gim.targets]
+    for _ in range(10):
+        app.step()
+    moved = [(t.world_position - p).length() for t, p in zip(gim.targets, before)]
+    assert all(d > 0.05 for d in moved)  # 궤도 비행 중
+    while gim.targets:
+        gim.targets[0].take_damage(9999)
+    assert sm.escape_active
+    print('F: CRYSTAL GORGON 궤도 수정 (이동 표적) OK')
+
+    # ── 기계 거미: 4면 벽 노드 중 3개 ──────────────────────
+    boss, gim = begin(MechSpider)
+    assert len(gim.targets) == 4 and gim.required == config.GIMMICK_NODE_REQUIRED
+    for _ in range(config.GIMMICK_NODE_REQUIRED):
+        gim.targets[0].take_damage(9999)
+    assert sm.escape_active
+    assert not gim.targets  # 완료 시 남은 노드도 비활성화
+    print('F: MECH SPIDER 벽 노드 3/4 OK')
+
+    # ── 뇌운 드래곤: 낙뢰를 피뢰침에 유도 ──────────────────
+    boss, gim = begin(StormDragon)
+    bolts = next(p for p in boss.patterns if p.name == 'lightning_bolts')
+    assert bolts.on_strike is not None  # 기믹이 훅을 걸었는지
+    for _ in range(config.GIMMICK_ROD_COUNT):
+        rod_pos = Vec3(gim.rods[0].world_position)
+        bolts.points = [rod_pos]
+        bolts.begin_execute(boss)
+    assert sm.escape_active
+    print('F: STORM DRAGON 낙뢰 유도 OK')
+
+    # ── 역병 의사: 유도 독병 공중 요격 ─────────────────────
+    boss, gim = begin(PlagueDoctor)
+    for _ in range(config.GIMMICK_FLASK_INTERCEPTS):
+        progress = gim.progress
+        flask = pool.spawn(Vec3(15, 1.5, 0), Vec3(0, 0, 1), 5, faction='enemy',
+                           speed=0.01, radius=config.PLAGUE_FLASK_BULLET_RADIUS,
+                           homing_target=player, turn_rate=1)
+        pool.spawn(Vec3(15, 1.5, -5), Vec3(0, 0, 1), config.PLAYER_DAMAGE,
+                   speed=10)  # 저속: 프레임 간 통과(터널링) 방지
+        step_until(app, lambda: gim.progress > progress, timeout=3,
+                   what='flask intercept')
+        assert not flask.enabled  # 독병 격추
+    assert sm.escape_active
+    print('F: PLAGUE DOCTOR 독병 요격 OK')
+
+    # ── 거울 인형: 거울 파괴 → 보스 경직 보상 ──────────────
+    boss, gim = begin(MirrorDoll)
+    gim.targets[0].take_damage(9999)
+    assert boss._stagger_timer > 0  # 파괴 보상: 경직
+    while gim.targets:
+        gim.targets[0].take_damage(9999)
+    assert sm.escape_active
+    print('F: MIRROR DOLL 거울 파괴 + 경직 보상 OK')
+
+    # ── 대장장이 골렘: 밸브 터치 (즉발) ─────────────────────
+    boss, gim = begin(ForgeGolem)
+    for _ in range(config.GIMMICK_VALVE_COUNT):
+        valve_pos = gim.valves[0].world_position
+        player.position = Vec3(valve_pos.x, 0, valve_pos.z)
+        app.step()
+    assert gim.progress == config.GIMMICK_VALVE_COUNT and sm.escape_active
+    print('F: FORGE GOLEM 밸브 터치 OK')
+
+    # ── 리바이어던: 수직 사슬 — 부분 피해 누적 후 절단 ───────
+    boss, gim = begin(Leviathan)
+    chain = gim.targets[0]
+    chain.take_damage(config.GIMMICK_CHAIN_HP - 1)
+    assert chain.alive  # 아직 절단 전
+    chain.take_damage(2)
+    assert gim.progress == 1
+    while gim.targets:
+        gim.targets[0].take_damage(9999)
+    assert sm.escape_active
+    print('F: LEVIATHAN 사슬 절단 (피해 누적) OK')
+
+    # ── 시계탑 수호자: 톱니 순서 사격 (틀리면 진행만 초기화) ──
+    boss, gim = begin(ClockworkGuardian)
+    red, green, blue = gim.targets
+    green.take_damage(1)             # 순서 틀림 → 진행 0 유지
+    assert gim.progress == 0
+    red.take_damage(1)
+    green.take_damage(1)
+    assert gim.progress == 2
+    blue.take_damage(1)
+    assert not blue.hittable or sm.escape_active  # 마지막 톱니 → 개방
+    assert sm.escape_active
+
+    # 순서 초기화 회귀: 새 스테이지에서 틀린 순서가 진행을 되돌리는지
+    boss, gim = begin(ClockworkGuardian)
+    red, green, blue = gim.targets
+    red.take_damage(1)
+    blue.take_damage(1)              # 틀림 → 초기화
+    assert gim.progress == 0 and all(t.hittable for t in gim.targets)
+    red.take_damage(1)
+    green.take_damage(1)
+    blue.take_damage(1)
+    assert sm.escape_active
+    print('F: CLOCKWORK GUARDIAN 순서 사격 (오순서 초기화) OK')
+
+    # 정리: 다음 단계와의 간섭 방지
+    sm._clear_stage_objects()
+    sm._pending_action = None
+    arena.close_gate()
+    destroy(sm._banner)
+    destroy(sm)
+    pool.clear_active()
+    arena.configure('square')
+    arena.clear_obstacles()
+    player.reset(Vec3(0, 0, 0))
+    player.enabled = False
+    print('F: 탈출 기믹 10종 검증 통과')
 
 
 def phase_d_units():
@@ -376,16 +544,19 @@ def phase_c_game_flow(app):
     sm.start_stage(1)
     assert sm.bosses[0].hp == boss_max_hp(1)
 
-    # ── 탈출 경로 (스테이지 1) ────────────────────────────
+    # ── 탈출 경로 (스테이지 1: 슬라임 킹 기믹 — 점액 결정 3개 파괴) ──
     boss = sm.bosses[0]
     boss.position = Vec3(-25, boss.y, -25)  # 테스트 결정성: 보스를 멀리
     boss.take_damage(200)                   # 대미지 골드 20 적립
     assert abs(econ.stage_gold - 20) < 1e-6
-    game.player.position = Vec3(*config.ESCAPE_DEVICE_POS)
-    held_keys['e'] = 1
-    step_until(app, lambda: sm.escape_active, timeout=8, what='escape activate')
-    held_keys['e'] = 0
-    assert sm.escape_used
+    gim = sm.gimmick
+    assert gim is not None and gim.required == config.GIMMICK_SLIME_CRYSTALS
+    assert len(gim.targets) == 3
+    while gim.progress < 2:                 # 1~2개 파괴: 페널티 미확정
+        gim.targets[0].take_damage(9999)
+    assert abs(econ.stage_penalty - 1.0) < 1e-9 and not sm.escape_active
+    gim.targets[0].take_damage(9999)        # 마지막 목표 → 개방
+    assert sm.escape_active and sm.escape_used
     assert abs(econ.stage_penalty - config.ESCAPE_GOLD_PENALTY) < 1e-9
     assert boss.weakened and game.arena.gate is not None
     gate = sm.gate_world_position
@@ -393,7 +564,7 @@ def phase_c_game_flow(app):
     step_until(app, lambda: game.state == GameState.SHOP, what='escape -> shop')
     assert econ.gold == 16        # floor(20 × 0.8)
     assert sm.lives == config.RUN_LIVES  # 탈출은 목숨 유지
-    print('C: 탈출 경로 (3초 홀드 → 약화+탈출구 → 도달 → 상점, 페널티 0.8) OK')
+    print('C: 탈출 경로 (기믹 완료 → 약화+탈출구 → 도달 → 상점, 페널티 0.8) OK')
 
     # ── 상점: 구매 / 리롤 / 효과 적용 ─────────────────────
     shop = game.shop
@@ -464,23 +635,21 @@ def phase_c_game_flow(app):
     assert player.dash_cooldown == config.ROLL_COOLDOWN
     print(f'C: 구르기 (거리 {roll_dist:.1f}, 쿨다운 {player.dash_cooldown}s) OK')
 
-    # ── 탈출 실패: 시간 초과 → 원상 복구, 장치 1회 제한 ─────
+    # ── 탈출 실패: 시간 초과 → 원상 복구, 개방 1회 제한 ─────
     boss3 = sm.bosses[0]
     boss3.position = Vec3(-25, boss3.y, -25)
-    game.player.position = Vec3(*config.ESCAPE_DEVICE_POS)
-    held_keys['e'] = 1
-    step_until(app, lambda: sm.escape_active, timeout=8, what='escape 2nd activate')
-    held_keys['e'] = 0
+    game.player.position = Vec3(0, 0, -18)  # 탈출구에서 떨어진 위치
+    gim3 = sm.gimmick
+    while gim3.targets:
+        gim3.targets[0].take_damage(9999)
+    assert sm.escape_active
     sm.escape_time_left = 0.05  # 시간 초과 강제
     step_until(app, lambda: not sm.escape_active, timeout=3, what='escape timeout')
     assert game.arena.gate is None and not boss3.weakened  # 원상 복구
-    assert sm.escape_used
+    assert sm.escape_used and gim3.done and not gim3.targets
     assert abs(econ.stage_penalty - config.ESCAPE_GOLD_PENALTY) < 1e-9  # 페널티 유지
-    held_keys['e'] = 1
-    for _ in range(30):
-        app.step()
-    assert sm.escape_charge == 0  # 스테이지당 1회 — 재충전 불가
-    held_keys['e'] = 0
+    sm.open_escape()  # 스테이지당 1회 — 재개방 불가
+    assert not sm.escape_active and game.arena.gate is None
     print('C: 탈출 실패 (시간 초과 → 복구, 1회 제한, 페널티 잔존) OK')
 
     # ── 분열 회귀 (스테이지 6) ────────────────────────────
@@ -494,17 +663,13 @@ def phase_c_game_flow(app):
     game.input('enter')
     assert sm.stage == 7
 
-    # ── 스테이지 10: 장치 비활성 + 목숨 1 고정 ─────────────
+    # ── 스테이지 10: 기믹 미배치 + 목숨 1 고정 ─────────────
     sm.lives = 2
     sm.start_stage(10)
     assert sm.lives == 1 and sm.final_lives_forfeited == 1
-    assert not game.arena.escape_device.enabled
-    game.player.position = Vec3(*config.ESCAPE_DEVICE_POS)
-    held_keys['e'] = 1
-    for _ in range(30):
-        app.step()
-    assert not sm.escape_active and sm.escape_charge == 0
-    held_keys['e'] = 0
+    assert sm.gimmick is None  # 최종 스테이지: 탈출 기믹 없음
+    sm.open_escape()           # 강제 호출해도 개방되지 않는다
+    assert not sm.escape_active and game.arena.gate is None
     print('C: 스테이지 10 탈출 불가 + 목숨 1 고정 OK')
 
     # ── 게임 오버 정산: 특수 재화 전환 (차감 목숨 + 소모 골드 50% 포함) ──
@@ -584,6 +749,7 @@ def main():
     arena, player, pool = phase_a_task1(app)
     phase_b_boss_units(app, arena, player, pool)
     phase_e_boss_roster(app, arena, player, pool)
+    phase_f_gimmicks(app, arena, player, pool)
     phase_d_units()
     phase_c_game_flow(app)
     print('SMOKE TEST PASSED')

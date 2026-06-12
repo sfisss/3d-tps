@@ -261,6 +261,7 @@ class MultiStrike(AttackPattern):
         self.late_only = late_only
         if telegraph_time is not None:
             self.telegraph_time = telegraph_time
+        self.on_strike = None  # callable(boss, points) — 낙뢰 유도 기믹 등 외부 알림
         self.discs = []
         self.points = []
 
@@ -289,6 +290,8 @@ class MultiStrike(AttackPattern):
             if self.hazard_factory:
                 self.hazard_factory(boss, point)
         fx.play_sound('strike')
+        if self.on_strike:
+            self.on_strike(boss, self.points)
 
     def cleanup(self, boss):
         self._clear_discs()
