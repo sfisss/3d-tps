@@ -96,7 +96,9 @@ class StageManager(Entity):
             self.final_lives_forfeited += max(0, self.lives - config.FINAL_STAGE_LIVES)
             self.lives = config.FINAL_STAGE_LIVES
 
-        self.player.reset(Vec3(*config.PLAYER_STAGE_SPAWN))
+        # HP는 스테이지 간 유지 (회복은 상점에서). 런 시작/사망 리스폰만 풀회복.
+        self.player.reset(Vec3(*config.PLAYER_STAGE_SPAWN),
+                          full_heal=(n == 1 or self.player.is_dead))
         self.stage_boss_max_hp = boss_max_hp(n)
         boss = boss_cls(
             n, self.player, self.arena, self.bullet_pool,

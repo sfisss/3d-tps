@@ -158,6 +158,45 @@ def phase_b_boss_units(app, arena, player, pool):
     boss5.take_damage(boss5.max_hp * 0.55)
     assert boss5.alive and not boss5._split_done
     boss5.despawn()
+
+    # 유도탄: HOMING_DURATION 동안만 추적, 이후 직진
+    player.reset(Vec3(20, 0, 0))
+    homing = pool.spawn(Vec3(0, 1.5, 0), Vec3(0, 0, 1), 0.0, faction='enemy',
+                        speed=1, homing_target=player, turn_rate=720)
+    step_until(app, lambda: homing.direction.x > 0.1, timeout=3,
+               what='homing steer')  # 추적 중: 플레이어 쪽으로 선회
+    homing.age = config.HOMING_DURATION + 0.1
+    locked_dir = Vec3(homing.direction)
+    player.position = Vec3(-20, 0, 0)
+    for _ in range(5):
+        app.step()
+    assert (homing.direction - locked_dir).length() < 1e-6  # 유도 만료: 직진
+    homing.despawn()
+    print('B: 유도탄 추적 시간 제한 OK')
+
+    # 조준 고정: 추적형 예고는 발동 전 BOSS_AIM_LOCK_TIME 동안 방향 고정
+    from bosses.crystal_gorgon import CrystalGorgon
+    gorgon = CrystalGorgon(1, player, arena, pool, position=Vec3(10, 0, 10))
+    laser = gorgon.patterns[1]  # AimedLaser
+    gorgon.current_pattern = laser
+    gorgon._phase = 'telegraph'
+    gorgon._phase_timer = 1.0  # 고정 시간 이전: 추적
+    player.position = Vec3(0, 0, 0)
+    laser.begin_telegraph(gorgon)
+    laser.update_telegraph(gorgon, 0.01)
+    yaw_tracking = laser.yaw
+    player.position = Vec3(20, 0, -10)
+    laser.update_telegraph(gorgon, 0.01)
+    assert abs(laser.yaw - yaw_tracking) > 1.0  # 추적 중에는 재조준
+    gorgon._phase_timer = config.BOSS_AIM_LOCK_TIME - 0.01  # 고정 구간 진입
+    yaw_locked = laser.yaw
+    player.position = Vec3(-20, 0, 10)
+    laser.update_telegraph(gorgon, 0.01)
+    assert laser.yaw == yaw_locked  # 발동 직전에는 방향 고정
+    laser.cleanup(gorgon)
+    gorgon.despawn()
+    print('B: 추적형 예고 조준 고정 (0.3s) OK')
+
     player.reset(Vec3(0, 0, 0))
     player.enabled = False  # C 단계와의 간섭 방지
     print('B: 작업 2 유닛 통과')
@@ -256,7 +295,15 @@ def phase_d_units():
     assert special == 199 and abs(rate - 0.20) < 1e-9
     special, _ = econ.convert_to_special(0, cleared=True)
     assert special == 149  # floor(999 × 1.5 × 0.10)
-    print('D: 경제 수식 (적립/페널티/정산/전환) OK')
+
+    # 소모 골드의 50%도 전환 대상에 포함 + 런 시작 시 초기화
+    econ.start_run(1000)
+    assert econ.spend(400) and econ.gold == 600 and econ.spent == 400
+    special, _ = econ.convert_to_special(0, cleared=False)
+    assert special == 80  # floor((600 + 400×0.5) × 0.10)
+    econ.start_run(0)
+    assert econ.spent == 0
+    print('D: 경제 수식 (적립/페널티/정산/전환, 소모분 50% 포함) OK')
 
     # 저장: 구매 → 파일 → 재로드 반영
     if os.path.exists(TEST_SAVE):
@@ -274,8 +321,14 @@ def phase_d_units():
     from run_stats import RunStats
     stats = RunStats(reloaded)
     assert stats.bonus_max_hp == config.PERM_HP_PER_LEVEL  # 체력 강화 1레벨
+
+    # 마우스 감도: 저장/재로드 + 클램프
+    assert save.set_sensitivity(65) == 65
+    assert SaveSystem(TEST_SAVE).sensitivity == 65
+    assert save.set_sensitivity(9999) == config.SENSITIVITY_MAX
+    assert save.set_sensitivity(-5) == config.SENSITIVITY_MIN
     os.remove(TEST_SAVE)
-    print('D: 저장/영구 업그레이드 OK')
+    print('D: 저장/영구 업그레이드/감도 설정 OK')
 
 
 def phase_c_game_flow(app):
@@ -347,11 +400,15 @@ def phase_c_game_flow(app):
     econ.gold = 1000
     shop.offers = [by_id['power'], by_id['triple'], by_id['medkit']]
     shop.refresh()
-    assert shop.buy(0) and abs(stats.damage_mult - 1.2) < 1e-9 and econ.gold == 850
-    assert shop.buy(1) and stats.triple_shot and econ.gold == 600
+    assert shop.buy(0) and abs(stats.damage_mult - 1.2) < 1e-9
+    assert econ.gold == 1000 - by_id['power']['price']
+    assert shop.buy(1) and stats.triple_shot
+    assert econ.gold == 1000 - by_id['power']['price'] - by_id['triple']['price']
+    assert econ.spent == by_id['power']['price'] + by_id['triple']['price']
     assert shop.offers[0] is None and not shop.buy(0)  # 매진 슬롯 재구매 불가
+    gold_before_reroll = econ.gold
     shop.reroll()
-    assert econ.gold == 600 - config.SHOP_REROLL_PRICE
+    assert econ.gold == gold_before_reroll - config.SHOP_REROLL_PRICE
     assert all(offer is not None for offer in shop.offers)
     assert all(offer['id'] != 'triple' for offer in shop.offers)  # 보유 unique 제외
 
@@ -365,8 +422,11 @@ def phase_c_game_flow(app):
     pool.clear_active()
     print('C: 상점 구매/리롤/매진 + 산탄(3갈래 60%) OK')
 
+    game.player.hp = game.player.max_hp - 30  # HP 스테이지 간 유지 확인용
     game.input('enter')  # 상점 → 다음 스테이지
     assert game.state == GameState.COMBAT and sm.stage == 2
+    assert game.player.hp == game.player.max_hp - 30  # 생존 전환은 풀회복 없음
+    print('C: 스테이지 간 HP 유지 (생존 전환 시 풀회복 없음) OK')
 
     # ── 관통탄: 명중 후 계속 비행 + 대상당 1회 타격 + 벽 관통 ──
     boss2 = sm.bosses[0]
@@ -447,26 +507,31 @@ def phase_c_game_flow(app):
     held_keys['e'] = 0
     print('C: 스테이지 10 탈출 불가 + 목숨 1 고정 OK')
 
-    # ── 게임 오버 정산: 특수 재화 전환 (차감 목숨 보너스 포함) ──
+    # ── 게임 오버 정산: 특수 재화 전환 (차감 목숨 + 소모 골드 50% 포함) ──
     econ.gold = 1000
     econ.stage_gold = 0.0
+    # floor((보유 1000 + 소모 골드 × 0.5) × (10% + 1×5%))
+    expected_go = math.floor(
+        (1000 + econ.spent * config.SPENT_GOLD_CONVERT_RATIO) * 0.15)
     game.player.take_damage(9999)
     step_until(app, lambda: game.state == GameState.GAME_OVER, what='game over')
     assert sm.lives == 0
-    assert game.save.special == 150  # floor(1000 × (10% + 1×5%))
-    assert SaveSystem(TEST_SAVE).special == 150  # 파일 반영
+    assert game.save.special == expected_go
+    assert SaveSystem(TEST_SAVE).special == expected_go  # 파일 반영
     assert 'REACHED STAGE: 10/10' in game.settle_overlay.text  # 도달 스테이지 표시
-    print('C: 게임 오버 → 특수 재화 +150 (15%) + 저장 + 도달 스테이지 표시 OK')
+    assert 'GOLD SPENT' in game.settle_overlay.text  # 소모 골드 표시
+    print(f'C: 게임 오버 → 특수 재화 +{expected_go} (15%, 소모분 50% 포함) OK')
 
     # ── 영구 상점 구매 ────────────────────────────────────
     game.input('enter')
     assert game.state == GameState.PERM_SHOP
     save = game.save
-    assert save.buy('atk') and save.special == 120
-    assert save.buy('atk') and save.special == 75   # 2레벨: 45
-    assert not save.buy('life')                     # 150 > 75
-    assert save.buy('seed') and save.special == 25
-    assert save.price('atk') == 67                  # 30 × 1.5² 내림
+    s0 = save.special
+    assert save.buy('atk') and save.special == s0 - 30
+    assert save.buy('atk') and save.special == s0 - 75   # 2레벨: 45
+    assert save.special < 150 and not save.buy('life')   # 잔액 부족
+    assert save.buy('seed') and save.special == s0 - 125
+    assert save.price('atk') == 67                       # 30 × 1.5² 내림
     game.perm_shop.refresh()
 
     # ── 재실행 반영: 저장 파일 재로드 + 새 런 적용 ──────────

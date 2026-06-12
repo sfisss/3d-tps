@@ -51,12 +51,13 @@ RULES
     STAGE GOLD IS REDUCED (x0.8). ONCE PER STAGE.
   - DEATH COSTS 1 LIFE AND HALVES STAGE GOLD (x0.5),
     THEN YOU MOVE ON TO THE NEXT STAGE.
+  - HP CARRIES OVER BETWEEN STAGES - HEAL AT THE SHOP.
   - A SHOP OPENS AFTER EVERY STAGE. ITEMS LAST THE RUN.
   - !! FINAL STAGE (10): ESCAPE IS DISABLED - THE BOSS
     MUST BE KILLED, AND YOUR LIVES ARE FORCED TO 1
     WHEN YOU ENTER. !!
-  - AT RUN END, HELD GOLD CONVERTS TO SPECIAL CURRENCY
-    FOR PERMANENT UPGRADES.
+  - AT RUN END, HELD GOLD (+50% OF GOLD SPENT IN SHOP)
+    CONVERTS TO SPECIAL CURRENCY FOR PERMANENT UPGRADES.
 
 [ENTER] BACK TO MENU"""
 
@@ -72,6 +73,7 @@ class Game(Entity):
         self.player = Player(arena=self.arena, stats=self.stats,
                              position=config.PLAYER_STAGE_SPAWN)
         self.camera_rig = CameraRig(self.player)
+        self.camera_rig.sensitivity = self.save.sensitivity
         self.bullet_pool = BulletPool(self.arena)
         self.bullet_pool.register_target(self.player, hit_by='enemy')
         self.weapon = Weapon(self.player, self.camera_rig, self.bullet_pool)
@@ -90,7 +92,7 @@ class Game(Entity):
         overlay_kwargs = dict(origin=(0, 0), scale=2, color=color.white,
                               background=True, enabled=False, ignore_paused=True)
         self.menu_overlay = Text('', **overlay_kwargs)
-        self.pause_overlay = Text('PAUSED\n\n[ESC] RESUME\n[M] MAIN MENU', **overlay_kwargs)
+        self.pause_overlay = Text('', **overlay_kwargs)
         self.settle_overlay = Text('', **overlay_kwargs)
         self.settle_overlay.scale = 1.4
         self.tutorial_overlay = Text(TUTORIAL_TEXT, **overlay_kwargs)
@@ -143,8 +145,15 @@ class Game(Entity):
                 self.set_state(GameState.TUTORIAL)
             elif key == 'q':
                 application.quit()
-        elif key == 'm' and self.state == GameState.PAUSED:
-            self.set_state(GameState.MENU)  # 런 포기 → 메인 메뉴
+        elif self.state == GameState.PAUSED:
+            if key == 'm':
+                self.set_state(GameState.MENU)  # 런 포기 → 메인 메뉴
+            elif key in ('left arrow', 'right arrow'):
+                step = (config.SENSITIVITY_STEP if key == 'right arrow'
+                        else -config.SENSITIVITY_STEP)
+                self.camera_rig.sensitivity = self.save.set_sensitivity(
+                    self.save.sensitivity + step)
+                self._refresh_pause_overlay()
 
     def set_state(self, state):
         self.state = state
@@ -167,6 +176,7 @@ class Game(Entity):
         elif state == GameState.TUTORIAL:
             self.tutorial_overlay.enabled = True
         elif state == GameState.PAUSED:
+            self._refresh_pause_overlay()
             self.pause_overlay.enabled = True
         elif state == GameState.SHOP:
             self.shop.open()
@@ -174,6 +184,13 @@ class Game(Entity):
             self.perm_shop.open()
         elif state in (GameState.GAME_OVER, GameState.RUN_CLEAR):
             self._settle_run(cleared=state == GameState.RUN_CLEAR)
+
+    def _refresh_pause_overlay(self):
+        self.pause_overlay.text = (
+            'PAUSED\n\n'
+            f'MOUSE SENSITIVITY: {self.save.sensitivity}  [LEFT/RIGHT ARROW]\n\n'
+            '[ESC] RESUME\n[M] MAIN MENU'
+        )
 
     def _hide_screens(self):
         self.menu_overlay.enabled = False
@@ -191,6 +208,9 @@ class Game(Entity):
         lines = ['RUN CLEAR!' if cleared else 'GAME OVER', '']
         lines.append(f'REACHED STAGE: {self.stage_manager.stage}/{config.STAGE_COUNT}')
         lines.append(f'GOLD HELD: {self.economy.gold}')
+        if self.economy.spent:
+            lines.append(f'GOLD SPENT: {self.economy.spent}'
+                         f' ({config.SPENT_GOLD_CONVERT_RATIO * 100:.0f}% COUNTED)')
         if cleared:
             lines.append(f'CLEAR BONUS: x{config.CLEAR_GOLD_BONUS}')
         lines.append(
@@ -199,7 +219,6 @@ class Game(Entity):
             f' + LIVES {forfeited} x {config.SPECIAL_RATE_PER_FORFEITED_LIFE * 100:.0f}%)'
         )
         lines.append(f'SPECIAL +{special}  (TOTAL {self.save.special})')
-        lines.append('* GOLD SPENT IN SHOP IS NOT CONVERTED')
         lines.append('')
         lines.append('[ENTER] PERMANENT UPGRADES')
         self.settle_overlay.text = '\n'.join(lines)

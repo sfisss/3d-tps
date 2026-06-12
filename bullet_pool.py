@@ -4,7 +4,8 @@
 - 벽/바닥/장애물 충돌 또는 최대 사거리 도달 시 풀로 반환
 - 진영(faction): 'player' 탄은 보스를, 'enemy' 탄은 플레이어를 맞힌다.
 - 확장 모드 (보스 패턴용):
-  · homing_target/turn_rate — 유도탄 (크리스탈 고르곤, 역병 의사)
+  · homing_target/turn_rate — 유도탄 (크리스탈 고르곤, 역병 의사).
+    유도는 발사 후 HOMING_DURATION 동안만 유지되고 이후 직진한다.
   · hit_effect(target)      — 명중 시 추가 효과 (거미줄 속박 등)
   · split_count             — 사거리 만료 시 분열 (수정탄 분열)
   · freeze_after/duration   — 발사 후 정지 → 일제 재가속 (시계탑 수호자)
@@ -86,7 +87,9 @@ class Bullet(Entity):
         frozen = (self.freeze_after > 0
                   and self.freeze_after <= self.age < self.freeze_after + self.freeze_duration)
         if not frozen:
-            if self.homing_target and self.homing_target.enabled and self.turn_rate > 0:
+            # 유도는 HOMING_DURATION 동안만 — 이후 직진해 벽 뒤로 회피 가능
+            if (self.homing_target and self.homing_target.enabled
+                    and self.turn_rate > 0 and self.age <= config.HOMING_DURATION):
                 self._steer(dt)
             step = self.speed * dt * self._zone_factor()
             self.position += self.direction * step

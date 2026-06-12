@@ -66,6 +66,10 @@ class AimedLaser(AttackPattern):
             config.GORGON_LASER_WIDTH, self.telegraph_time)
 
     def update_telegraph(self, boss, dt):
+        if boss.aim_locked:  # 발동 전 마지막 구간: 방향 확정 (회피 시간 보장)
+            if self.line:
+                self.line.lock()
+            return
         self.yaw = yaw_to(boss.ground_position, boss.player.world_position)
         if self.line:
             self.line.position = Vec3(boss.x, 0.06, boss.z)

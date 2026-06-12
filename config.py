@@ -3,7 +3,7 @@
 # ── 플레이어 ──────────────────────────────────────────────
 PLAYER_MAX_HP = 100
 PLAYER_MOVE_SPEED = 10          # units/s
-PLAYER_DAMAGE = 1.5             # 탄당 대미지
+PLAYER_DAMAGE = 3                # 탄당 대미지
 PLAYER_FIRE_RATE = 5            # 초당 발사 수
 PLAYER_RADIUS = 0.5             # 이동 충돌(벽 클램프)용 반경
 PLAYER_HEIGHT = 1.8
@@ -18,21 +18,26 @@ DASH_COOLDOWN = 1.0             # s
 CAMERA_FOV = 60
 CAMERA_ZOOM_FOV = 40
 CAMERA_ZOOM_LERP_SPEED = 10     # FOV 보간 속도
-CAMERA_DISTANCE = 6             # 캐릭터 뒤 거리
+CAMERA_DISTANCE = 7.5           # 캐릭터 뒤 거리
 CAMERA_SHOULDER_OFFSET = 1.1    # 어깨 좌우 오프셋 (V키로 부호 전환)
 CAMERA_SHOULDER_LERP_SPEED = 12 # 어깨 전환 보간 속도
-CAMERA_PIVOT_HEIGHT = 1.6       # 회전 기준점 높이 (머리 근처)
+CAMERA_PIVOT_HEIGHT = 2.5       # 회전 기준점 높이 — 머리보다 높게 두어
+                                # 공중 보스를 조준해도 바닥 장판이 보이게 한다
 CAMERA_WALL_MARGIN = 0.3        # 벽 충돌 보정 여유
 CAMERA_MIN_DISTANCE = 0.8       # 벽 보정 시 최소 카메라 거리
 CAMERA_PITCH_MIN = -50
 CAMERA_PITCH_MAX = 70
-MOUSE_SENSITIVITY = 40
+MOUSE_SENSITIVITY = 40          # 기본값 — 일시정지 메뉴에서 조절, save.json에 저장
+SENSITIVITY_MIN = 10
+SENSITIVITY_MAX = 100
+SENSITIVITY_STEP = 5            # 일시정지 메뉴 좌/우 키 1회당 증감량
 
 # ── 사격 / 탄환 ───────────────────────────────────────────
 BULLET_POOL_SIZE = 500
 BULLET_SPEED = 60               # units/s
 BULLET_RADIUS = 0.15            # 충돌 구 반경
 BULLET_MAX_RANGE = 80           # 이 거리 비행 후 풀로 반환
+HOMING_DURATION = 2.0           # 유도탄이 추적을 유지하는 시간 — 이후 직진
 AIM_RAY_DISTANCE = 200          # 크로스헤어 조준점 레이 길이
 MUZZLE_HEIGHT = 1.4             # 총구 높이 (발 기준)
 MUZZLE_FORWARD = 0.8            # 총구 전방 오프셋
@@ -59,6 +64,7 @@ BOSS_STAGE_SPAWN = (0, 0, 12)     # 보스 스폰 위치 (지면 기준)
 
 # ── 보스 공통 ─────────────────────────────────────────────
 BOSS_TELEGRAPH_TIME = 0.8       # 기본 공격 예고 시간 (s)
+BOSS_AIM_LOCK_TIME = 0.3        # 추적형 예고(레이저/돌진/융기)의 발동 전 조준 고정 시간
 BOSS_FIRST_ATTACK_DELAY = 1.5   # 스폰 → 첫 패턴까지 대기 (s, 속도 배율로 단축)
 BOSS_PATTERN_RETRY_DELAY = 0.5  # 사용 가능한 패턴이 없을 때 재시도 대기 (s)
 BOSS_CONTACT_DAMAGE = 8         # 보스 몸체 접촉 대미지
@@ -300,6 +306,7 @@ ESCAPE_GOLD_PENALTY = 0.8        # 탈출 장치 작동: 해당 스테이지 골
 SPECIAL_BASE_RATE = 0.10                 # 런 종료 시 보유 골드 전환 비율 (기본 N=10%)
 SPECIAL_RATE_PER_FORFEITED_LIFE = 0.05   # 최종 스테이지 진입 시 차감 목숨 1개당 +5%
 CLEAR_GOLD_BONUS = 1.5                   # 클리어 시 보유 골드 배율 (전환 전 적용)
+SPENT_GOLD_CONVERT_RATIO = 0.5           # 상점에서 쓴 골드 중 전환 대상에 포함되는 비율
 
 # ── 런 내 상점 (발라트로 방식) ──────────────────────────────
 SHOP_SLOTS = 3
@@ -312,21 +319,21 @@ TRIPLE_SHOT_SPREAD_DEG = 6       # 산탄 좌우 퍼짐 각도
 
 # 상점 아이템 정의 (데이터 주도 — 항목 추가로 확장)
 SHOP_ITEMS = [
-    {'id': 'power',  'name': 'POWER UP',    'desc': 'Damage +20% (stacks)',          'price': 150,
+    {'id': 'power',  'name': 'POWER UP',    'desc': 'Damage +20% (stacks)',          'price': 75,
      'unique': False, 'effect': {'type': 'mult', 'stat': 'damage_mult', 'value': 1.2}},
-    {'id': 'rapid',  'name': 'RAPID FIRE',  'desc': 'Fire rate +15% (stacks)',       'price': 150,
+    {'id': 'rapid',  'name': 'RAPID FIRE',  'desc': 'Fire rate +15% (stacks)',       'price': 75,
      'unique': False, 'effect': {'type': 'mult', 'stat': 'fire_rate_mult', 'value': 1.15}},
-    {'id': 'vital',  'name': 'TRAINING',    'desc': 'Max HP +25 (heal +25)',         'price': 100,
+    {'id': 'vital',  'name': 'TRAINING',    'desc': 'Max HP +25 (heal +25)',         'price': 50,
      'unique': False, 'effect': {'type': 'max_hp', 'value': 25}},
-    {'id': 'medkit', 'name': 'FIRST AID',   'desc': 'Heal 50 HP',                    'price': 80,
+    {'id': 'medkit', 'name': 'FIRST AID',   'desc': 'Heal 50 HP',                    'price': 40,
      'unique': False, 'effect': {'type': 'heal', 'value': 50}},
-    {'id': 'light',  'name': 'LIGHTWEIGHT', 'desc': 'Move speed +10%',               'price': 120,
+    {'id': 'light',  'name': 'LIGHTWEIGHT', 'desc': 'Move speed +10%',               'price': 60,
      'unique': False, 'effect': {'type': 'mult', 'stat': 'move_speed_mult', 'value': 1.1}},
-    {'id': 'roll',   'name': 'COMBAT ROLL', 'desc': 'Dash->roll: half dist, 0.5s CD', 'price': 200,
+    {'id': 'roll',   'name': 'COMBAT ROLL', 'desc': 'Dash->roll: half dist, 0.5s CD', 'price': 100,
      'unique': True,  'effect': {'type': 'flag', 'stat': 'dash_roll'}},
-    {'id': 'pierce', 'name': 'PIERCING SHOT', 'desc': 'Pierce walls/minions, dmg +10%', 'price': 250,
+    {'id': 'pierce', 'name': 'PIERCING SHOT', 'desc': 'Pierce walls/minions, dmg +10%', 'price': 125,
      'unique': True,  'effect': {'type': 'pierce'}},
-    {'id': 'triple', 'name': 'TRIPLE SHOT', 'desc': '3-way shot, 60% dmg each',      'price': 250,
+    {'id': 'triple', 'name': 'TRIPLE SHOT', 'desc': '3-way shot, 60% dmg each',      'price': 125,
      'unique': True,  'effect': {'type': 'flag', 'stat': 'triple_shot'}},
 ]
 

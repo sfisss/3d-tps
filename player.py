@@ -165,10 +165,13 @@ class Player(Entity):
     def is_dead(self):
         return self.hp <= 0
 
-    def reset(self, position):
-        """스테이지 시작/리스폰: 위치·HP·대시·디버프 초기화."""
+    def reset(self, position, full_heal=True):
+        """스테이지 시작/리스폰: 위치·대시·디버프 초기화.
+
+        full_heal=False면 HP를 유지한다 (스테이지 간 HP 지속 — 회복은 상점에서).
+        """
         self.position = position
-        self.hp = self.max_hp
+        self.hp = self.max_hp if full_heal else min(self.hp, self.max_hp)
         self._dash_time_left = 0.0
         self._dash_cooldown_left = 0.0
         self._slow_timer = 0.0

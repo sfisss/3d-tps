@@ -81,6 +81,10 @@ class TelegraphLine(Entity):
         """예고 중 재조준 (플레이어 추적 레이저 등)."""
         self.rotation_y = yaw_deg
 
+    def lock(self):
+        """조준 고정 표시: 방향이 확정됐음을 진한 색으로 알린다."""
+        self.base.color = color.rgba(1.0, 0.15, 0.1, 0.45)
+
 
 class BeamVisual(Entity):
     """발사된 빔/돌진 경로의 짧은 연출. lifetime 후 자동 소멸."""
@@ -471,8 +475,11 @@ class ChargeAttack(AttackPattern):
         if self._state == 'aim':
             self._aim_timer -= dt
             if self.line:
-                self.yaw = yaw_to(boss.ground_position, boss.player.world_position)
-                self.line.aim(self.yaw)
+                if self._aim_timer > config.BOSS_AIM_LOCK_TIME:
+                    self.yaw = yaw_to(boss.ground_position, boss.player.world_position)
+                    self.line.aim(self.yaw)
+                else:  # 돌진 직전 조준 고정
+                    self.line.lock()
             if self._aim_timer <= 0:
                 self._clear_line()
                 self._state = 'charging'

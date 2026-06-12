@@ -3,7 +3,8 @@
 - 대미지 골드는 스테이지 단위로 실시간 적립되고(stage_gold),
   스테이지 종료 시 페널티 배율을 곱해 보유 골드(gold)로 정산된다.
 - 페널티는 곱연산: 사망 ×0.5, 탈출 장치 ×0.8, 둘 다 ×0.4.
-- 특수 재화 전환은 "보유 골드" 기준 — 상점에서 쓴 골드는 전환되지 않는다.
+- 특수 재화 전환 기준 = 보유 골드 + 상점에서 쓴 골드 × SPENT_GOLD_CONVERT_RATIO
+  (상점 소비가 손해만 되지 않도록 소모분의 일부도 전환에 포함).
 """
 
 import math
@@ -14,11 +15,13 @@ import config
 class Economy:
     def __init__(self):
         self.gold = 0
+        self.spent = 0          # 런 동안 상점에서 쓴 골드 (재화 전환에 일부 포함)
         self.stage_gold = 0.0
         self.stage_penalty = 1.0
 
     def start_run(self, seed_gold=0):
         self.gold = seed_gold
+        self.spent = 0
         self.start_stage()
 
     def start_stage(self):
@@ -54,6 +57,7 @@ class Economy:
         if self.gold < amount:
             return False
         self.gold -= amount
+        self.spent += amount
         return True
 
     @property
@@ -69,11 +73,12 @@ class Economy:
                 + lives_forfeited * config.SPECIAL_RATE_PER_FORFEITED_LIFE)
 
     def convert_to_special(self, lives_forfeited, cleared):
-        """런 종료: 보유 골드의 N% 전환(소수점 버림).
+        """런 종료: (보유 골드 + 소모 골드 × 50%)의 N% 전환(소수점 버림).
 
-        클리어 시 보유 골드 ×1.5 적용 후 전환.
+        클리어 보너스 ×1.5는 보유 골드에만 적용.
         반환: (전환량, 적용된 비율)
         """
         rate = self.conversion_rate(lives_forfeited)
-        base_gold = self.gold * (config.CLEAR_GOLD_BONUS if cleared else 1.0)
+        base_gold = (self.gold * (config.CLEAR_GOLD_BONUS if cleared else 1.0)
+                     + self.spent * config.SPENT_GOLD_CONVERT_RATIO)
         return math.floor(base_gold * rate), rate

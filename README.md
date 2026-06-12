@@ -24,7 +24,7 @@ python smoke_test.py   # 헤드리스 스모크 테스트 (GUI 불필요)
 | Left Shift | 대시 (구르기 교본 구매 시 구르기) |
 | V | 카메라 어깨 좌/우 전환 |
 | E (3초 홀드) | 탈출 장치 작동 |
-| ESC | 일시정지 (재개 / [M] 메인 메뉴) |
+| ESC | 일시정지 (재개 / [M] 메인 메뉴 / ←→ 마우스 감도 조절) |
 | ENTER | 메뉴/상점/정산 화면 진행 |
 | 1~4 / R | 상점 구매 / 리롤 |
 
@@ -39,6 +39,9 @@ python smoke_test.py   # 헤드리스 스모크 테스트 (GUI 불필요)
   **등장 스테이지 6 이상이면 후반 패턴이 추가**된다.
 - 보스 HP = `1000 × 100^((n-1)/9)`, 속도/탄막 밀도 = `1.1^(n-1)` 배.
 - 스테이지마다 장애물 4~8개가 랜덤 배치된다 (탈출 장치 위치는 고정).
+- 모든 추적형 예고(조준 레이저, 연속 돌진, 수면 융기)는 발동 전 0.3초간
+  방향이 고정되고, 유도탄은 2초 후 추적을 멈추고 직진한다.
+- **HP는 스테이지 간 유지된다** (사망 리스폰만 풀회복) — 회복은 상점에서.
 - **스테이지 종료 = 처치 / 탈출 / 사망** — 모두 골드 정산 후 상점을 거쳐
   다음 스테이지로 진행.
   - 탈출: 장치 E키 3초 홀드 → 보스 약화 + 랜덤 벽 탈출구, 20초 내 도달.
@@ -46,8 +49,9 @@ python smoke_test.py   # 헤드리스 스모크 테스트 (GUI 불필요)
   - 골드: 대미지 1당 0.1 + 처치 보너스(최대 HP×0.05). 소환물 피해도 골드.
     페널티 곱연산 — 사망 ×0.5, 탈출 ×0.8.
 - 목숨 2개(영구 업그레이드로 3개). **스테이지 10 진입 시 목숨 1로 고정.**
-- 런 종료 시 보유 골드의 10%(+차감 목숨 ×5%, 클리어 ×1.5)가 특수 재화로
-  전환되어 `save.json`에 저장 → 영구 업그레이드 구매.
+- 런 종료 시 (보유 골드 + 상점에서 쓴 골드의 50%)의 10%(+차감 목숨 ×5%,
+  클리어 ×1.5는 보유분에만)가 특수 재화로 전환되어 `save.json`에 저장
+  → 영구 업그레이드 구매. 마우스 감도 설정도 같은 파일에 저장된다.
 
 ## 파일 구조
 
@@ -78,9 +82,11 @@ smoke_test.py      헤드리스 검증 (회귀 + 보스 10종 + 통합 흐름)
 | 난이도 곡선 | `BOSS_HP_BASE`, `BOSS_HP_FINAL_MULT`, `STAGE_SCALE_BASE` |
 | 후반 패턴 시작 | `LATE_PATTERN_STAGE` |
 | 플레이어 기본기 | `PLAYER_*`, `DASH_*` |
+| 반응 시간 보장 | `BOSS_AIM_LOCK_TIME`, `HOMING_DURATION`, `BOSS_TELEGRAPH_TIME` |
+| 카메라 / 감도 | `CAMERA_*`, `MOUSE_SENSITIVITY`, `SENSITIVITY_*` |
 | 탈출 리스크/보상 | `ESCAPE_TIME_LIMIT`, `ESCAPE_GOLD_PENALTY`, `BOSS_WEAKEN_*` |
 | 경제 속도 | `GOLD_PER_DAMAGE`, `KILL_BONUS_HP_RATIO`, `DEATH_GOLD_PENALTY` |
-| 메타 성장 속도 | `SPECIAL_BASE_RATE`, `CLEAR_GOLD_BONUS`, `PERM_*`, `PERM_UPGRADES` |
+| 메타 성장 속도 | `SPECIAL_BASE_RATE`, `SPENT_GOLD_CONVERT_RATIO`, `CLEAR_GOLD_BONUS`, `PERM_*`, `PERM_UPGRADES` |
 | 상점 아이템 | `SHOP_ITEMS` (가격/효과 데이터 테이블 — 항목 추가로 확장) |
 | 보스별 수치 | `SLIME_*`, `FLAME_*`, `GORGON_*`, `SPIDER_*`, `DRAGON_*`, `PLAGUE_*`, `MIRROR_*`, `GOLEM_*`, `LEVIA_*`, `CLOCK_*` |
 | 장애물 밀도 | `OBSTACLE_MIN_COUNT`, `OBSTACLE_MAX_COUNT` |

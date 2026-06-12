@@ -16,6 +16,7 @@ class SaveSystem:
         self.path = path or config.SAVE_PATH
         self.special = 0
         self.upgrades = {u['id']: 0 for u in config.PERM_UPGRADES}
+        self.sensitivity = config.MOUSE_SENSITIVITY
         self.load()
 
     # ── 저장 / 로드 ───────────────────────────────────────
@@ -28,13 +29,22 @@ class SaveSystem:
         except (json.JSONDecodeError, OSError):
             return  # 손상된 저장 파일은 무시하고 새로 시작
         self.special = int(data.get('special', 0))
+        self.sensitivity = int(data.get('sensitivity', config.MOUSE_SENSITIVITY))
         for uid, level in data.get('upgrades', {}).items():
             if uid in self.upgrades:
                 self.upgrades[uid] = int(level)
 
     def save(self):
         with open(self.path, 'w', encoding='utf-8') as f:
-            json.dump({'special': self.special, 'upgrades': self.upgrades}, f, indent=2)
+            json.dump({'special': self.special, 'upgrades': self.upgrades,
+                       'sensitivity': self.sensitivity}, f, indent=2)
+
+    # ── 설정 ─────────────────────────────────────────────
+    def set_sensitivity(self, value):
+        self.sensitivity = max(config.SENSITIVITY_MIN,
+                               min(config.SENSITIVITY_MAX, int(value)))
+        self.save()
+        return self.sensitivity
 
     # ── 업그레이드 ────────────────────────────────────────
     @staticmethod

@@ -33,6 +33,8 @@ class SubmergeRush(AttackPattern):
         self.disc = boss.spawn_telegraph_disc(self.point, config.LEVIA_RUSH_RADIUS)
 
     def update_telegraph(self, boss, dt):
+        if boss.aim_locked:  # 출현 직전: 위치 확정 (회피 시간 보장)
+            return
         # 융기 예고가 플레이어를 천천히 쫓는다
         target = boss.player.world_position
         to_target = Vec3(target.x - self.point.x, 0, target.z - self.point.z)

@@ -180,6 +180,13 @@ class BossBase(Entity):
         self._phase_timer = self.current_pattern.telegraph_time
         self.current_pattern.begin_telegraph(self)
 
+    @property
+    def aim_locked(self):
+        """추적형 예고의 조준 고정: 발동 전 마지막 구간은 방향을 바꾸지 않아
+        플레이어에게 회피할 시간(BOSS_AIM_LOCK_TIME)을 보장한다."""
+        return (self._phase == 'telegraph'
+                and self._phase_timer <= config.BOSS_AIM_LOCK_TIME)
+
     # ── 기본 행동 (대기 중) ────────────────────────────────
     def recover_move(self, dt):
         """패턴 대기 중 기본 행동: 플레이어 추적. 서브클래스에서 교체 가능."""

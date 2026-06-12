@@ -18,6 +18,7 @@ class CameraRig(Entity):
         self.yaw = player.rotation_y
         self.pitch = 12
         self.shoulder_side = 1  # 1=오른쪽, -1=왼쪽
+        self.sensitivity = config.MOUSE_SENSITIVITY  # 일시정지 메뉴에서 조절
         self._shoulder_x = config.CAMERA_SHOULDER_OFFSET
 
         camera.parent = self
@@ -31,8 +32,8 @@ class CameraRig(Entity):
 
     def update(self):
         # 마우스 에임
-        self.yaw += mouse.velocity[0] * config.MOUSE_SENSITIVITY
-        self.pitch -= mouse.velocity[1] * config.MOUSE_SENSITIVITY
+        self.yaw += mouse.velocity[0] * self.sensitivity
+        self.pitch -= mouse.velocity[1] * self.sensitivity
         self.pitch = max(config.CAMERA_PITCH_MIN, min(config.CAMERA_PITCH_MAX, self.pitch))
 
         self.position = self.player.world_position + Vec3(0, config.CAMERA_PIVOT_HEIGHT, 0)
