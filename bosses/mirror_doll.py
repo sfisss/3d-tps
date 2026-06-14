@@ -154,6 +154,7 @@ class MirrorDoll(BossBase):
         super().__init__(stage, player, arena, bullet_pool, **kwargs)
         self.build_body(config.MIRROR_RADIUS, color.rgba(0.5, 0.8, 1.0, 0.55))
         self.move_speed = config.MIRROR_MOVE_SPEED
+        self.contact_damage = 0   # 거울 인형은 피격 대미지 없음 (카피 사격도 0)
         _decorate_doll(self, config.MIRROR_RADIUS)
 
         self.register_pattern(CopyFire())

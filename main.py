@@ -7,8 +7,11 @@
   COMBAT → 스테이지 10 처치 → RUN_CLEAR(정산) → (ENTER) PERM_SHOP → (ENTER) MENU
 """
 
+import os
 import random
+import sys
 from enum import Enum, auto
+from pathlib import Path
 
 from ursina import Ursina, Entity, Text, application, camera, color, mouse, window
 
@@ -193,7 +196,7 @@ class Game(Entity):
 
         if state == GameState.MENU:
             self.menu_overlay.text = (
-                '3D TPS 보스 러시\n'
+                'Boss Rush: Escape\n'
                 f'특수 재화: {self.save.special}\n\n'
                 '[ENTER] 게임 시작\n'
                 '[P] 영구 강화\n'
@@ -247,22 +250,18 @@ class Game(Entity):
 
     # ── 런 종료 정산: 골드 → 특수 재화 ─────────────────────
     def _settle_run(self, cleared):
-        forfeited = self.stage_manager.final_lives_forfeited
-        special, rate = self.economy.convert_to_special(forfeited, cleared)
+        stage = self.stage_manager.stage
+        special, rate = self.economy.convert_to_special(stage, cleared)
         self.save.add_special(special)
         lines = ['게임 클리어!' if cleared else '게임 오버', '']
-        lines.append(f'도달 스테이지: {self.stage_manager.stage}/{config.STAGE_COUNT}')
+        lines.append(f'도달 스테이지: {stage}/{config.STAGE_COUNT}')
         lines.append(f'보유 골드: {self.economy.gold}')
         if self.economy.spent:
             lines.append(f'사용 골드: {self.economy.spent}'
                          f' ({config.SPENT_GOLD_CONVERT_RATIO * 100:.0f}% 반영)')
         if cleared:
             lines.append(f'클리어 보너스: x{config.CLEAR_GOLD_BONUS}')
-        lines.append(
-            f'전환율 {rate * 100:.0f}%'
-            f' (기본 {config.SPECIAL_BASE_RATE * 100:.0f}%'
-            f' + 차감 목숨 {forfeited} x {config.SPECIAL_RATE_PER_FORFEITED_LIFE * 100:.0f}%)'
-        )
+        lines.append(f'전환 배율 x{rate:.1f} (도달 스테이지 {stage} x 10%)')
         lines.append(f'특수 재화 +{special}  (총 {self.save.special})')
         lines.append('')
         lines.append('[ENTER] 영구 강화')
@@ -278,7 +277,15 @@ class Game(Entity):
 
 
 def main():
+    # PyInstaller 번들: 작업 폴더를 추출 폴더(_MEIPASS)로 옮겨
+    # 상대경로 에셋(game_sound/, assets/fonts/)을 그대로 찾게 한다.
+    if getattr(sys, 'frozen', False):
+        os.chdir(sys._MEIPASS)
     app = Ursina(title='3D TPS Boss Rush', development_mode=False)
+    # ursina는 asset_folder를 exe 위치 기준으로 잡아 번들 내부 에셋을 못 찾는다.
+    # 추출 폴더(_MEIPASS)로 바로잡아야 game_sound/ 음원과 폰트를 검색한다.
+    if getattr(sys, 'frozen', False):
+        application.asset_folder = Path(sys._MEIPASS)
     Text.default_font = config.UI_FONT   # 한글 표시용 기본 폰트
     window.color = color.rgb(0.05, 0.06, 0.1)
     window.fps_counter.enabled = True

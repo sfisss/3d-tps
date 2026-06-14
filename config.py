@@ -1,5 +1,19 @@
 """게임 밸런스/설정 상수. 모든 수치는 여기서만 정의한다."""
 
+import os
+import sys
+
+
+def _writable_dir():
+    """쓰기 가능 경로 기준: PyInstaller 빌드 시 exe 폴더, 평상시 현재 폴더.
+
+    번들(_MEIPASS)은 읽기 전용/임시이므로 save.json은 exe 옆에 둬야 유지된다.
+    """
+    if getattr(sys, 'frozen', False):
+        return os.path.dirname(sys.executable)
+    return '.'
+
+
 # ── 플레이어 ──────────────────────────────────────────────
 PLAYER_MAX_HP = 100
 PLAYER_MOVE_SPEED = 10          # units/s
@@ -73,6 +87,7 @@ BOSS_BULLET_SPEED = 18          # 보스 탄환 기본 탄속 (스테이지 배�
 BOSS_BULLET_RADIUS = 0.3        # 보스 탄환 충돌 구 반경
 BOSS_DEATH_ANIM_TIME = 0.35     # 사망 연출(찌부러짐) 시간
 BOSS_DAMAGE_SCALE_BASE = 1.1    # 보스 공격력 = BASE^(n-1) 배 (스테이지마다 1.1배)
+BOSS_BULLET_SPEED_SCALE_BASE = 1.2  # 보스 탄환 속도 = BASE^(n-1) 배 (스테이지마다 1.2배)
 
 # ── 슬라임 킹 ─────────────────────────────────────────────
 SLIME_RADIUS = 2.2              # 본체 반경 (= 피격 판정 반경)
@@ -220,7 +235,7 @@ PLAGUE_FLASK_RECOVERY = 1.4
 MIRROR_RADIUS = 1.0
 MIRROR_MOVE_SPEED = 6
 MIRROR_COPY_DURATION = 1.5           # 카피 사격 지속
-MIRROR_COPY_DAMAGE_MULT = 1.0        # 플레이어 "기본" 대미지 대비 배율 (스탯 미반영)
+MIRROR_COPY_DAMAGE_MULT = 0.0        # 거울 인형 카피 사격 대미지 (0 = 피격 무피해)
 MIRROR_COPY_FIRE_RATE_MULT = 0.5     # 플레이어 기본 연사 속도 대비 배율 (절반)
 MIRROR_COPY_BULLET_SPEED = 30
 MIRROR_COPY_RECOVERY = 1.5
@@ -296,6 +311,7 @@ ESCAPE_GATE_RADIUS = 2.5         # 탈출구 도달 판정 반경
 ESCAPE_GATE_SIZE = (5, 5)        # 탈출구 표시 크기 (폭, 높이)
 BOSS_WEAKEN_ATTACK_MULT = 0.5    # 약화: 공격 빈도 50% 감소
 BOSS_WEAKEN_SPEED_MULT = 0.5     # 약화: 이동 속도 50% 감소
+BOSS_WEAKEN_DAMAGE_TAKEN_MULT = 1.5  # 약화: 받는 피해 +50% (탈출 기믹 발동 중)
 
 # ── 탈출 기믹 (보스별 수행 목표 — escape_gimmick.py) ────────
 # 기믹 오브젝트는 발광으로 구분되고 보스 조준 사선 밖(가장자리/벽면/상공)에
@@ -331,15 +347,14 @@ ESCAPE_GOLD_BONUS = 1.1          # 탈출 기믹 완료: 해당 스테이지 골
 ESCAPE_HELD_GOLD_BONUS = 1.1     # 탈출 시 보유 골드에 곱하는 보너스 배율
 
 # ── 특수 재화 (영구 재화) ──────────────────────────────────
-SPECIAL_BASE_RATE = 0.10                 # 런 종료 시 보유 골드 전환 비율 (기본 N=10%)
-SPECIAL_RATE_PER_FORFEITED_LIFE = 0.05   # 최종 스테이지 진입 시 차감 목숨 1개당 +5%
+SPECIAL_STAGE_RATE_STEP = 0.1            # 전환 배율 = 1 + 도달 스테이지 × 0.1 (5스테이지 → 1.5배)
 CLEAR_GOLD_BONUS = 1.5                   # 클리어 시 보유 골드 배율 (전환 전 적용)
 SPENT_GOLD_CONVERT_RATIO = 0.5           # 상점에서 쓴 골드 중 전환 대상에 포함되는 비율
 
 # ── 런 내 상점 (발라트로 방식) ──────────────────────────────
 SHOP_SLOTS = 3
 SHOP_REROLL_PRICE = 50
-SHOP_PRICE_STAGE_STEP = 0.1      # 아이템 가격 배수 = 1 + STEP × 현재 스테이지 (×1.n)
+SHOP_PRICE_STAGE_STEP = 0.1      # 아이템 가격 배수 = 1 + STEP × (현재 스테이지 / 2)
 ROLL_DISTANCE_MULT = 0.5         # 구르기: 대시 거리 절반
 ROLL_COOLDOWN = 0.5              # 구르기 쿨다운 (s)
 PIERCE_DAMAGE_BONUS = 1.1        # 관통탄: 대미지 +10%
@@ -365,7 +380,7 @@ SHOP_ITEMS = [
 ]
 
 # ── 영구 업그레이드 + 저장 ─────────────────────────────────
-SAVE_PATH = 'save.json'
+SAVE_PATH = os.path.join(_writable_dir(), 'save.json')  # exe 빌드 시 exe 폴더에 저장
 PERM_ATK_PER_LEVEL = 0.05        # 공격력 +5%/레벨
 PERM_HP_PER_LEVEL = 10           # 최대 HP +10/레벨
 PERM_EXTRA_LIVES = 1             # 추가 목숨: 최대 목숨 2 → 3

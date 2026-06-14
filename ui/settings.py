@@ -42,6 +42,16 @@ class SettingsScreen(Entity):
             slider.on_value_changed = (lambda s=slider, c=channel:
                                        self._on_volume(c, s))
 
+        # 설정은 application.paused 상태에서 열리므로, 슬라이더(드래그 가능 손잡이)가
+        # 일시정지 중에도 동작하도록 하위 엔티티 전체에 ignore_paused를 적용한다.
+        self._propagate_ignore_paused(self)
+
+    @staticmethod
+    def _propagate_ignore_paused(entity):
+        entity.ignore_paused = True
+        for child in entity.children:
+            SettingsScreen._propagate_ignore_paused(child)
+
     def _make(self, label, y, lo, hi, step, default, channel):
         Text(parent=self, text=label, origin=(1, 0), position=(-0.18, y), scale=1)
         return Slider(min=lo, max=hi, default=default, step=step, dynamic=True,

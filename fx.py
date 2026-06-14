@@ -84,7 +84,7 @@ def _category(name):
 def set_channel_volume(channel, value):
     """채널(player/enemy/music) 음량 배율 설정. music은 재생 중 BGM에도 즉시 반영."""
     _channel_volume[channel] = max(0.0, min(1.0, value))
-    if channel == 'music' and _bgm is not None:
+    if channel == 'music' and _bgm is not None and _bgm.clip:
         _bgm.volume = config.BGM_VOLUME * _channel_volume['music']
 
 
@@ -104,7 +104,7 @@ def play_sound(name):
         except Exception:
             _sound_cache[name] = None
     sound = _sound_cache[name]
-    if sound:
+    if sound and sound.clip:   # 클립 로드 실패(파일 없음) 시 무음 처리
         sound.volume = config.SFX_VOLUME * _channel_volume[_category(name)]
         sound.play()
 
@@ -123,9 +123,10 @@ def play_bgm(track):
     if not os.path.exists(path):
         return
     try:
-        _bgm = Audio(path, autoplay=True, loop=True,
+        clip = Audio(path, autoplay=True, loop=True,
                      volume=config.BGM_VOLUME * _channel_volume['music'])
-        _bgm_track = track
+        _bgm = clip if clip.clip else None   # 클립 로드 실패 시 무음 처리
+        _bgm_track = track if _bgm is not None else None
     except Exception:
         _bgm, _bgm_track = None, None
 

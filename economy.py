@@ -69,18 +69,17 @@ class Economy:
 
     # ── 특수 재화 전환 ────────────────────────────────────
     @staticmethod
-    def conversion_rate(lives_forfeited):
-        """N% = 기본 10% + 최종 스테이지 진입 시 차감된 목숨 × 5%."""
-        return (config.SPECIAL_BASE_RATE
-                + lives_forfeited * config.SPECIAL_RATE_PER_FORFEITED_LIFE)
+    def conversion_rate(stage):
+        """전환 배율 = 1 + 도달 스테이지 × 0.1 (5스테이지 → 1.5배, 10 → 2.0배)."""
+        return 1.0 + stage * config.SPECIAL_STAGE_RATE_STEP
 
-    def convert_to_special(self, lives_forfeited, cleared):
-        """런 종료: (보유 골드 + 소모 골드 × 50%)의 N% 전환(소수점 버림).
+    def convert_to_special(self, stage, cleared):
+        """런 종료: (보유 골드 + 소모 골드 × 50%)에 도달 스테이지 배율을 곱해 전환(버림).
 
         클리어 보너스 ×1.5는 보유 골드에만 적용.
-        반환: (전환량, 적용된 비율)
+        반환: (전환량, 적용된 배율)
         """
-        rate = self.conversion_rate(lives_forfeited)
+        rate = self.conversion_rate(stage)
         base_gold = (self.gold * (config.CLEAR_GOLD_BONUS if cleared else 1.0)
                      + self.spent * config.SPENT_GOLD_CONVERT_RATIO)
         return math.floor(base_gold * rate), rate

@@ -467,19 +467,20 @@ def phase_d_units():
     assert econ2.gold == 110
     assert abs(econ2.stage_penalty - config.ESCAPE_GOLD_BONUS) < 1e-9
 
-    # 특수 재화 전환: 기본 10%, 차감 목숨 +5%/개, 클리어 ×1.5, 내림
+    # 특수 재화 전환: 배율 = 1 + 도달 스테이지 × 0.1 (5스테이지 1.5배), 클리어 ×1.5, 내림
     econ.start_run(999)
-    assert econ.convert_to_special(0, cleared=False) == (99, 0.10)
-    special, rate = econ.convert_to_special(2, cleared=False)
-    assert special == 199 and abs(rate - 0.20) < 1e-9
-    special, _ = econ.convert_to_special(0, cleared=True)
-    assert special == 149  # floor(999 × 1.5 × 0.10)
+    special, rate = econ.convert_to_special(1, cleared=False)
+    assert special == 1098 and abs(rate - 1.1) < 1e-9   # floor(999 × 1.1)
+    special, rate = econ.convert_to_special(5, cleared=False)
+    assert special == 1498 and abs(rate - 1.5) < 1e-9   # floor(999 × 1.5)
+    special, _ = econ.convert_to_special(10, cleared=True)
+    assert special == 2997  # floor(999 × 1.5 × 2.0)
 
     # 소모 골드의 50%도 전환 대상에 포함 + 런 시작 시 초기화
     econ.start_run(1000)
     assert econ.spend(400) and econ.gold == 600 and econ.spent == 400
-    special, _ = econ.convert_to_special(0, cleared=False)
-    assert special == 80  # floor((600 + 400×0.5) × 0.10)
+    special, _ = econ.convert_to_special(2, cleared=False)
+    assert special == 960  # floor((600 + 400×0.5) × 1.2)
     econ.start_run(0)
     assert econ.spent == 0
     print('D: 경제 수식 (적립/페널티/정산/전환, 소모분 50% 포함) OK')
@@ -709,9 +710,9 @@ def phase_c_game_flow(app):
     # ── 게임 오버 정산: 특수 재화 전환 (차감 목숨 + 소모 골드 50% 포함) ──
     econ.gold = 1000
     econ.stage_gold = 0.0
-    # floor((보유 1000 + 소모 골드 × 0.5) × (10% + 1×5%))
+    # floor((보유 1000 + 소모 골드 × 0.5) × 전환 배율(스테이지 10 = 2.0))
     expected_go = math.floor(
-        (1000 + econ.spent * config.SPENT_GOLD_CONVERT_RATIO) * 0.15)
+        (1000 + econ.spent * config.SPENT_GOLD_CONVERT_RATIO) * econ.conversion_rate(10))
     game.player.take_damage(9999)
     step_until(app, lambda: game.state == GameState.GAME_OVER, what='game over')
     assert sm.lives == 0
@@ -719,7 +720,7 @@ def phase_c_game_flow(app):
     assert SaveSystem(TEST_SAVE).special == expected_go  # 파일 반영
     assert '도달 스테이지: 10/10' in game.settle_overlay.text  # 도달 스테이지 표시
     assert '사용 골드' in game.settle_overlay.text  # 소모 골드 표시
-    print(f'C: 게임 오버 → 특수 재화 +{expected_go} (15%, 소모분 50% 포함) OK')
+    print(f'C: 게임 오버 → 특수 재화 +{expected_go} (전환 배율 x2.0, 소모분 50% 포함) OK')
 
     # ── 영구 상점 구매 ────────────────────────────────────
     game.input('enter')
@@ -728,9 +729,13 @@ def phase_c_game_flow(app):
     s0 = save.special
     assert save.buy('atk') and save.special == s0 - 30
     assert save.buy('atk') and save.special == s0 - 75   # 2레벨: 45
-    assert save.special < 150 and not save.buy('life')   # 잔액 부족
     assert save.buy('seed') and save.special == s0 - 125
     assert save.price('atk') == 67                       # 30 × 1.5² 내림
+    # 잔액 부족 시 구매 실패 (특수 재화를 일시적으로 0으로 두고 확인)
+    kept = save.special
+    save.special = 0
+    assert not save.buy('life')
+    save.special = kept
     game.perm_shop.refresh()
 
     # ── 재실행 반영: 저장 파일 재로드 + 새 런 적용 ──────────
@@ -755,13 +760,14 @@ def phase_c_game_flow(app):
     boss10.take_damage(boss10.hp)  # 대미지 골드 10,000 + 처치 보너스 5,000
     step_until(app, lambda: game.state == GameState.RUN_CLEAR, what='run clear')
     assert econ.gold == 200 + 15000
-    rate = config.SPECIAL_BASE_RATE + config.SPECIAL_RATE_PER_FORFEITED_LIFE
-    expected = math.floor(econ.gold * config.CLEAR_GOLD_BONUS * rate)
+    rate = econ.conversion_rate(10)  # 도달 스테이지 10 → 2.0배
+    expected = math.floor((econ.gold * config.CLEAR_GOLD_BONUS
+                           + econ.spent * config.SPENT_GOLD_CONVERT_RATIO) * rate)
     assert game.save.special == special_before + expected
     game.input('enter')
     game.input('enter')
     assert game.state == GameState.MENU
-    print(f'C: 런 클리어 → ×1.5 보너스 전환 (+{expected}) → 메인 메뉴 OK')
+    print(f'C: 런 클리어 → ×1.5 보너스 + 전환 배율 x2.0 (+{expected}) → 메인 메뉴 OK')
 
     # 일시정지 메뉴: 재개 / 메인 메뉴로 (런 포기)
     game.input('enter')  # 새 런

@@ -78,8 +78,8 @@ class Shop(_Screen):
         )
 
     def open(self, stage=0):
-        # 아이템 가격 배수 = 1 + STEP × 현재 스테이지 (×1.n)
-        self.price_mult = 1.0 + config.SHOP_PRICE_STAGE_STEP * stage
+        # 아이템 가격 배수 = 1 + STEP × (현재 스테이지 / 2)
+        self.price_mult = 1.0 + config.SHOP_PRICE_STAGE_STEP * (stage / 2)
         self.enabled = True
         self.roll()
 

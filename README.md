@@ -42,7 +42,7 @@ python smoke_test.py   # 헤드리스 스모크 테스트 (GUI 불필요)
   시계탑 수호자(원형). 모든 공격은 0.8초 텔레그래프를 가지며,
   **등장 스테이지 6 이상이면 후반 패턴이 추가**된다.
 - 보스 HP = `1000 × 100^((n-1)/9)`, 속도/탄막 밀도 = `1.1^(n-1)` 배,
-  **공격력(플레이어가 받는 피해) = `1.1^(n-1)` 배** (스테이지마다 1.1배).
+  공격력(플레이어가 받는 피해) = `1.1^(n-1)` 배, **탄환 속도 = `1.2^(n-1)` 배**.
 - 스테이지마다 장애물 4~8개가 랜덤 배치된다 (탈출 장치 위치는 고정).
 - 모든 추적형 예고(조준 레이저, 연속 돌진, 수면 융기)는 발동 전 0.3초간
   방향이 고정되고, 유도탄은 2초 후 추적을 멈추고 직진한다.
@@ -67,10 +67,12 @@ python smoke_test.py   # 헤드리스 스모크 테스트 (GUI 불필요)
     | 시계탑 수호자 | 벽면 톱니 3개를 빨→초→파 순서로 사격 |
   - 골드: 대미지 1당 0.1 + 처치 보너스(최대 HP×0.05). 소환물 피해도 골드.
     스테이지 배수 곱연산 — 사망 ×0.5(페널티), 탈출 ×1.1(보너스, +보유 골드 ×1.1).
-  - 상점 아이템 가격은 현재 스테이지에 비례해 인상된다 (×`1 + 0.1·n`).
+  - **탈출 기믹 발동(보스 약화) 중에는 보스가 받는 피해 +50%** (이동·공격 속도는 −50%).
+  - 상점 아이템 가격은 스테이지에 비례해 인상된다 (×`1 + 0.1·(스테이지/2)`).
 - 목숨 2개(영구 업그레이드로 3개). **스테이지 10 진입 시 목숨 1로 고정.**
-- 런 종료 시 (보유 골드 + 상점에서 쓴 골드의 50%)의 10%(+차감 목숨 ×5%,
-  클리어 ×1.5는 보유분에만)가 특수 재화로 전환되어 `save.json`에 저장
+- 런 종료 시 (보유 골드 + 상점에서 쓴 골드의 50%)에 **도달 스테이지 배율**
+  (`1 + 스테이지·0.1`, 5스테이지 ×1.5 / 10스테이지 ×2.0, 클리어 ×1.5는 보유분에만)을
+  곱한 값이 특수 재화로 전환되어 `save.json`에 저장
   → 영구 업그레이드 구매. 마우스 감도 설정도 같은 파일에 저장된다.
 
 ## 파일 구조
@@ -103,16 +105,16 @@ assets/fonts/      한글 폰트 (NanumGothic, SIL OFL)
 
 | 조정 포인트 | 상수 |
 |---|---|
-| 난이도 곡선 | `BOSS_HP_BASE`, `BOSS_HP_FINAL_MULT`, `STAGE_SCALE_BASE`, `BOSS_DAMAGE_SCALE_BASE` |
+| 난이도 곡선 | `BOSS_HP_BASE`, `BOSS_HP_FINAL_MULT`, `STAGE_SCALE_BASE`, `BOSS_DAMAGE_SCALE_BASE`, `BOSS_BULLET_SPEED_SCALE_BASE` |
 | 후반 패턴 시작 | `LATE_PATTERN_STAGE` |
 | 플레이어 기본기 | `PLAYER_*`, `DASH_*` |
 | 반응 시간 보장 | `BOSS_AIM_LOCK_TIME`, `HOMING_DURATION`, `BOSS_TELEGRAPH_TIME` |
 | 카메라 / 감도 | `CAMERA_*`, `MOUSE_SENSITIVITY`, `SENSITIVITY_*` |
-| 탈출 리스크/보상 | `ESCAPE_TIME_LIMIT`, `ESCAPE_GOLD_BONUS`, `ESCAPE_HELD_GOLD_BONUS`, `BOSS_WEAKEN_*` |
+| 탈출 보상/약화 | `ESCAPE_TIME_LIMIT`, `ESCAPE_GOLD_BONUS`, `ESCAPE_HELD_GOLD_BONUS`, `BOSS_WEAKEN_*`(이동·공격·받는 피해) |
 | 탈출 기믹 난이도 | `GIMMICK_*` (표적 HP/개수/판정 반경/궤도 속도/독병 명중 수) |
 | 상점 가격 인상 | `SHOP_PRICE_STAGE_STEP` (스테이지당 가격 배수 증가폭) |
 | 경제 속도 | `GOLD_PER_DAMAGE`, `KILL_BONUS_HP_RATIO`, `DEATH_GOLD_PENALTY` |
-| 메타 성장 속도 | `SPECIAL_BASE_RATE`, `SPENT_GOLD_CONVERT_RATIO`, `CLEAR_GOLD_BONUS`, `PERM_*`, `PERM_UPGRADES` |
+| 메타 성장 속도 | `SPECIAL_STAGE_RATE_STEP`(도달 스테이지 배율), `SPENT_GOLD_CONVERT_RATIO`, `CLEAR_GOLD_BONUS`, `PERM_*`, `PERM_UPGRADES` |
 | 상점 아이템 | `SHOP_ITEMS` (가격/효과 데이터 테이블 — 항목 추가로 확장) |
 | 보스별 수치 | `SLIME_*`, `FLAME_*`, `GORGON_*`, `SPIDER_*`, `DRAGON_*`, `PLAGUE_*`, `MIRROR_*`, `GOLEM_*`, `LEVIA_*`, `CLOCK_*` |
 | 장애물 밀도 | `OBSTACLE_MIN_COUNT`, `OBSTACLE_MAX_COUNT` |

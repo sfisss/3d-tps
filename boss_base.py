@@ -104,10 +104,13 @@ class BossBase(Entity):
         self.hp = hp_override if hp_override is not None else self.max_hp
         self.speed_mult = stage_scale(stage)    # 이동/공격 속도 배율
         self.density_mult = stage_scale(stage)  # 탄막 밀도 배율
+        # 탄환 속도는 별도 배율 (스테이지마다 1.2배)
+        self.bullet_speed_mult = config.BOSS_BULLET_SPEED_SCALE_BASE ** (stage - 1)
         self.late_patterns_enabled = stage >= config.LATE_PATTERN_STAGE
 
         self.hit_radius = 1.0   # 서브클래스에서 몸체 크기에 맞게 설정
         self.move_speed = 0.0   # 서브클래스 기본 이동 속도 (배율 적용 전)
+        self.contact_damage = config.BOSS_CONTACT_DAMAGE  # 몸체 접촉 대미지 (보스별 0 가능)
         self.alive = True
         self.weakened = False
         self.on_defeated = None      # stage_manager가 설정: callable(boss)
@@ -240,7 +243,7 @@ class BossBase(Entity):
         mods: 유도(homing_target/turn_rate), 명중 효과(hit_effect),
         분열(split_count), 정지/재가속(freeze_after/freeze_duration) 등.
         """
-        speed = (speed if speed is not None else config.BOSS_BULLET_SPEED) * self.speed_mult
+        speed = (speed if speed is not None else config.BOSS_BULLET_SPEED) * self.bullet_speed_mult
         radius = radius if radius is not None else config.BOSS_BULLET_RADIUS
         return self.bullet_pool.spawn(position, direction, damage,
                                       faction='enemy', speed=speed, radius=radius, **mods)
@@ -268,13 +271,15 @@ class BossBase(Entity):
         to_player = self.player.world_position - self.world_position
         to_player.y = 0
         if to_player.length() <= self.hit_radius + config.PLAYER_RADIUS:
-            self.player.take_damage(config.BOSS_CONTACT_DAMAGE)
+            self.player.take_damage(self.contact_damage)
             self._contact_timer = config.BOSS_CONTACT_INTERVAL
 
     # ── 피격 / 사망 ───────────────────────────────────────
     def take_damage(self, amount):
         if not self.alive:
             return
+        if self.weakened:  # 탈출 기믹 발동 중: 받는 피해 +50%
+            amount *= config.BOSS_WEAKEN_DAMAGE_TAKEN_MULT
         dealt = min(amount, self.hp)  # 초과분(오버킬)은 골드 적립에서 제외
         self.hp -= dealt
         if self.on_damage_dealt:
