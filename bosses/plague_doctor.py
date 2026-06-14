@@ -8,12 +8,13 @@
 from ursina import Entity, color
 
 import config
+import fx
 from boss_base import BossBase
 from bosses.common import AimedBurst, GroundHazard, MultiStrike
 
 
 class PlagueDoctor(BossBase):
-    boss_name = 'PLAGUE DOCTOR'
+    boss_name = '역병 의사'
     arena_shape = 'square'
     arena_water = False
 
@@ -44,6 +45,7 @@ class PlagueDoctor(BossBase):
             )
 
         def poison_hit(target):
+            fx.play_sound('flask_land')  # 독병이 깨지며 착탄
             if hasattr(target, 'apply_poison') and self.late_patterns_enabled:
                 target.apply_poison(config.POISON_DURATION)
 
@@ -51,10 +53,12 @@ class PlagueDoctor(BossBase):
             'poison_clouds', config.PLAGUE_CLOUD_COUNT, config.PLAGUE_CLOUD_RADIUS,
             0, config.PLAGUE_CLOUD_RECOVERY, config.PLAGUE_CLOUD_SPREAD,
             hazard_factory=poison_cloud, strike_tint=color.rgb(0.4, 0.8, 0.25),
+            strike_sound='gas',
         ))
         self.register_pattern(AimedBurst(
             'poison_flask', 1, config.PLAGUE_FLASK_DAMAGE, config.PLAGUE_FLASK_SPEED,
             config.PLAGUE_FLASK_RECOVERY, fan=True,
             bullet_radius=config.PLAGUE_FLASK_BULLET_RADIUS,
             homing_turn=config.PLAGUE_FLASK_TURN_RATE, hit_effect=poison_hit,
+            fire_sound='flask_throw',
         ))

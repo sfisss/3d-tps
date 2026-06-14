@@ -50,6 +50,7 @@ class Player(Entity):
         self._slow_timer = 0.0
         self._root_timer = 0.0      # 속박: 이동/대시 불가
         self._poison_timer = 0.0    # 중독: 받는 피해 증가
+        self.incoming_damage_mult = 1.0  # 스테이지별 보스 공격력 배율 (stage_manager가 설정)
 
     # ── 이동 ──────────────────────────────────────────────
     def update(self):
@@ -127,7 +128,7 @@ class Player(Entity):
         self._dash_cooldown_left = self.dash_cooldown
         fx.burst(self.world_position + Vec3(0, 0.5, 0), color.cyan,
                  count=5, speed=4, size=0.12)
-        fx.play_sound('dash')
+        fx.play_sound('dodge' if self.stats.dash_roll else 'dash')
 
     @property
     def dash_distance(self):
@@ -153,10 +154,14 @@ class Player(Entity):
     def take_damage(self, amount):
         if self.hp <= 0:
             return
+        amount *= self.incoming_damage_mult  # 스테이지별 보스 공격력 배율
         if self.is_poisoned:
             amount *= config.POISON_DAMAGE_TAKEN_MULT
         self.hp = max(0, self.hp - amount)
-        fx.play_sound('player_hit')
+        if self.hp <= 0:
+            fx.play_sound('player_death')
+        else:
+            fx.play_sound('player_hit')
 
     def heal(self, amount):
         self.hp = min(self.max_hp, self.hp + amount)

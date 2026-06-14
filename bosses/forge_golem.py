@@ -84,7 +84,7 @@ class Shockwave(AttackPattern):
 
 
 class ForgeGolem(BossBase):
-    boss_name = 'FORGE GOLEM'
+    boss_name = '대장장이 골렘'
     arena_shape = 'square'
     arena_water = False
 
@@ -118,6 +118,7 @@ class ForgeGolem(BossBase):
             config.GOLEM_LAVA_DAMAGE, config.GOLEM_LAVA_RECOVERY,
             config.GOLEM_LAVA_SPREAD, hazard_factory=lava_pool,
             strike_tint=color.rgb(1.0, 0.4, 0.05),
+            telegraph_sound='lava_warn', strike_sound='lava',
         ))
 
     def on_damaged(self):

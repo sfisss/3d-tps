@@ -72,6 +72,7 @@ BOSS_CONTACT_INTERVAL = 0.8     # 접촉 대미지 최소 간격 (s)
 BOSS_BULLET_SPEED = 18          # 보스 탄환 기본 탄속 (스테이지 배율 적용 전)
 BOSS_BULLET_RADIUS = 0.3        # 보스 탄환 충돌 구 반경
 BOSS_DEATH_ANIM_TIME = 0.35     # 사망 연출(찌부러짐) 시간
+BOSS_DAMAGE_SCALE_BASE = 1.1    # 보스 공격력 = BASE^(n-1) 배 (스테이지마다 1.1배)
 
 # ── 슬라임 킹 ─────────────────────────────────────────────
 SLIME_RADIUS = 2.2              # 본체 반경 (= 피격 판정 반경)
@@ -90,7 +91,7 @@ SLIME_PUDDLE_RECOVERY = 1.4     # 살포 후 다음 패턴까지 대기 (s)
 SLIME_SLOW_LINGER = 0.15        # 점액에서 벗어난 뒤 슬로우 잔류 시간 (s)
 SLIME_SPLIT_HP_RATIO = 0.5      # 이 HP 비율 이하에서 분열 (후반 패턴)
 SLIME_MINI_COUNT = 2            # 분열체 수
-SLIME_MINI_HP_FRACTION = 0.5    # 분열체 HP = 분열 시점 잔여 HP × 비율 (각각)
+SLIME_MINI_HP_FRACTION = 0.5    # 분열체 HP = 본체 최대 HP × 비율 (둘 다 동일)
 SLIME_MINI_SCALE = 0.55         # 본체 대비 분열체 크기 배율
 SLIME_MINI_SPEED_MULT = 1.45    # 분열체 이동 속도 배율
 SLIME_MINI_DAMAGE_MULT = 0.6    # 분열체 패턴 대미지 배율
@@ -144,11 +145,12 @@ GORGON_SPLIT_DAMAGE_MULT = 0.5
 GORGON_LASER_DAMAGE = 30             # 조준 후 레이저 빔
 GORGON_LASER_WIDTH = 1.2
 GORGON_LASER_RANGE = 60
+GORGON_LASER_CHARGE = 3.0            # 레이저 차징(예고) 시간 (s)
 GORGON_LASER_RECOVERY = 2.0
 GORGON_SWEEP_DURATION = 4.0          # 후반: 회전 레이저 지속
 GORGON_SWEEP_TICK_DAMAGE = 10        # 회전 레이저 틱당 피해
 GORGON_SWEEP_TICK = 0.4              # 피해 틱 간격
-GORGON_SWEEP_TURN = 70               # 회전 속도 (도/s)
+GORGON_SWEEP_TURN = 23               # 회전 속도 (도/s, 기존 70의 1/3)
 GORGON_SWEEP_RECOVERY = 2.2
 
 # ── 보스 4: 기계 거미 ──────────────────────────────────────
@@ -195,7 +197,7 @@ DRAGON_BREATH_INTERVAL = 0.12
 DRAGON_BREATH_RECOVERY = 1.6
 DRAGON_STORM_DAMAGE = 35             # 후반: 전역 낙뢰 폭풍
 DRAGON_STORM_SAFE_RADIUS = 4.0       # 유일 안전지대 반경
-DRAGON_STORM_TELEGRAPH = 1.6
+DRAGON_STORM_TELEGRAPH = 3.0    # 전역 낙뢰 예고(회피 가능 시간, s)
 DRAGON_STORM_RECOVERY = 2.5
 
 # ── 보스 6: 역병 의사 ──────────────────────────────────────
@@ -217,8 +219,9 @@ PLAGUE_FLASK_RECOVERY = 1.4
 # ── 보스 7: 거울 인형 ──────────────────────────────────────
 MIRROR_RADIUS = 1.0
 MIRROR_MOVE_SPEED = 6
-MIRROR_COPY_DURATION = 1.5           # 플레이어 사격 카피 지속
-MIRROR_COPY_DAMAGE_MULT = 4.0        # 플레이어 탄당 공격력 대비 배율
+MIRROR_COPY_DURATION = 1.5           # 카피 사격 지속
+MIRROR_COPY_DAMAGE_MULT = 1.0        # 플레이어 "기본" 대미지 대비 배율 (스탯 미반영)
+MIRROR_COPY_FIRE_RATE_MULT = 0.5     # 플레이어 기본 연사 속도 대비 배율 (절반)
 MIRROR_COPY_BULLET_SPEED = 30
 MIRROR_COPY_RECOVERY = 1.5
 MIRROR_TELEPORT_RANGE = 8            # 플레이어 주변 순간이동 거리
@@ -310,6 +313,7 @@ GIMMICK_NODE_REQUIRED = 3        # 기계 거미: 4면 벽 전력 노드 중 파
 GIMMICK_ROD_COUNT = 2            # 뇌운 드래곤: 피뢰침
 GIMMICK_ROD_CATCH_RADIUS = 2.5   # 낙뢰 지점이 이 거리 안이면 피뢰침 적중
 GIMMICK_FLASK_INTERCEPTS = 3     # 역병 의사: 독병 공중 요격 수
+GIMMICK_FLASK_HP = 5             # 독병 1개를 부수는 데 필요한 명중 수
 GIMMICK_MIRROR_COUNT = 3         # 거울 인형: 거울
 GIMMICK_MIRROR_STUN = 1.0        # 거울 파괴 보상: 보스 경직 (s)
 GIMMICK_VALVE_COUNT = 3          # 대장장이 골렘: 냉각 밸브 (터치 즉발)
@@ -323,7 +327,8 @@ GIMMICK_GEAR_COUNT = 3           # 시계탑 수호자: 톱니 (빨→초→파 
 GOLD_PER_DAMAGE = 0.1            # 보스에게 입힌 대미지 1당 골드
 KILL_BONUS_HP_RATIO = 0.05       # 처치 보너스 = 보스 최대 HP × 비율
 DEATH_GOLD_PENALTY = 0.5         # 사망: 해당 스테이지 골드 배율
-ESCAPE_GOLD_PENALTY = 0.8        # 탈출 장치 작동: 해당 스테이지 골드 배율 (곱연산)
+ESCAPE_GOLD_BONUS = 1.1          # 탈출 기믹 완료: 해당 스테이지 골드 배율 (보너스, 곱연산)
+ESCAPE_HELD_GOLD_BONUS = 1.1     # 탈출 시 보유 골드에 곱하는 보너스 배율
 
 # ── 특수 재화 (영구 재화) ──────────────────────────────────
 SPECIAL_BASE_RATE = 0.10                 # 런 종료 시 보유 골드 전환 비율 (기본 N=10%)
@@ -334,6 +339,7 @@ SPENT_GOLD_CONVERT_RATIO = 0.5           # 상점에서 쓴 골드 중 전환 �
 # ── 런 내 상점 (발라트로 방식) ──────────────────────────────
 SHOP_SLOTS = 3
 SHOP_REROLL_PRICE = 50
+SHOP_PRICE_STAGE_STEP = 0.1      # 아이템 가격 배수 = 1 + STEP × 현재 스테이지 (×1.n)
 ROLL_DISTANCE_MULT = 0.5         # 구르기: 대시 거리 절반
 ROLL_COOLDOWN = 0.5              # 구르기 쿨다운 (s)
 PIERCE_DAMAGE_BONUS = 1.1        # 관통탄: 대미지 +10%
@@ -342,19 +348,19 @@ TRIPLE_SHOT_SPREAD_DEG = 6       # 산탄 좌우 퍼짐 각도
 
 # 상점 아이템 정의 (데이터 주도 — 항목 추가로 확장)
 SHOP_ITEMS = [
-    {'id': 'power',  'name': 'POWER UP',    'desc': 'Damage +20% (stacks)',          'price': 75,
+    {'id': 'power',  'name': '공격력 강화', 'desc': '공격력 +20% (중첩)',            'price': 75,
      'unique': False, 'effect': {'type': 'mult', 'stat': 'damage_mult', 'value': 1.2}},
-    {'id': 'rapid',  'name': 'RAPID FIRE',  'desc': 'Fire rate +15% (stacks)',       'price': 75,
+    {'id': 'rapid',  'name': '연사 강화',   'desc': '연사 속도 +15% (중첩)',         'price': 75,
      'unique': False, 'effect': {'type': 'mult', 'stat': 'fire_rate_mult', 'value': 1.15}},
-    {'id': 'vital',  'name': 'TRAINING',    'desc': 'Max HP +25 (heal +25)',         'price': 50,
+    {'id': 'vital',  'name': '단련',        'desc': '최대 체력 +25 (즉시 +25 회복)', 'price': 50,
      'unique': False, 'effect': {'type': 'max_hp', 'value': 25}},
-    {'id': 'light',  'name': 'LIGHTWEIGHT', 'desc': 'Move speed +10%',               'price': 60,
+    {'id': 'light',  'name': '경량화',      'desc': '이동 속도 +10%',                'price': 60,
      'unique': False, 'effect': {'type': 'mult', 'stat': 'move_speed_mult', 'value': 1.1}},
-    {'id': 'roll',   'name': 'COMBAT ROLL', 'desc': 'Dash->roll: half dist, 0.5s CD', 'price': 100,
+    {'id': 'roll',   'name': '전투 구르기', 'desc': '대시->구르기: 거리 절반, 쿨 0.5초', 'price': 100,
      'unique': True,  'effect': {'type': 'flag', 'stat': 'dash_roll'}},
-    {'id': 'pierce', 'name': 'PIERCING SHOT', 'desc': 'Pierce walls/minions, dmg +10%', 'price': 125,
+    {'id': 'pierce', 'name': '관통탄',      'desc': '벽/소환물 관통, 대미지 +10%',   'price': 125,
      'unique': True,  'effect': {'type': 'pierce'}},
-    {'id': 'triple', 'name': 'TRIPLE SHOT', 'desc': '3-way shot, 60% dmg each',      'price': 125,
+    {'id': 'triple', 'name': '산탄',        'desc': '3갈래 발사, 각 60% 대미지',     'price': 125,
      'unique': True,  'effect': {'type': 'flag', 'stat': 'triple_shot'}},
 ]
 
@@ -367,13 +373,13 @@ PERM_SEED_GOLD = 100             # 시드머니: 런 시작 골드 +100/구매
 
 # 영구 업그레이드 정의 (max_level=None은 무제한)
 PERM_UPGRADES = [
-    {'id': 'atk',  'name': 'ATTACK UP',  'desc': '+5% damage / lv',  'max_level': 10,
+    {'id': 'atk',  'name': '공격력 강화', 'desc': '레벨당 대미지 +5%',   'max_level': 10,
      'base_price': 30, 'price_mult': 1.5},
-    {'id': 'hp',   'name': 'VITALITY',   'desc': '+10 max HP / lv',  'max_level': 10,
+    {'id': 'hp',   'name': '체력 강화',   'desc': '레벨당 최대 체력 +10', 'max_level': 10,
      'base_price': 30, 'price_mult': 1.5},
-    {'id': 'life', 'name': 'EXTRA LIFE', 'desc': 'max lives 2 -> 3', 'max_level': 1,
+    {'id': 'life', 'name': '추가 목숨',   'desc': '최대 목숨 2 -> 3',     'max_level': 1,
      'base_price': 150, 'price_mult': 1.0},
-    {'id': 'seed', 'name': 'SEED MONEY', 'desc': '+100 start gold',  'max_level': None,
+    {'id': 'seed', 'name': '시드머니',    'desc': '시작 골드 +100',       'max_level': None,
      'base_price': 50, 'price_mult': 1.0},
 ]
 
@@ -389,3 +395,13 @@ HUD_LIVES_ICON_SIZE = 0.02      # 목숨 아이콘 크기
 HUD_LIVES_MAX_ICONS = 3         # 목숨 아이콘 슬롯 수 (영구 업그레이드 대비)
 HUD_ARROW_RADIUS_X = 0.55       # 탈출구 방향 화살표 궤도 (화면 가장자리)
 HUD_ARROW_RADIUS_Y = 0.38
+
+# ── 폰트 (한글 표시용) ─────────────────────────────────────
+UI_FONT = 'assets/fonts/NanumGothic.ttf'  # 게임 내 모든 Text 기본 폰트
+
+# ── 사운드 (game_sound/<파일>.mp3, fx.py가 훅→파일로 매핑) ──
+SOUND_DIR = 'game_sound'        # mp3 에셋 폴더 (cwd 기준)
+SFX_VOLUME = 0.7                # 효과음 기본 볼륨
+BGM_VOLUME = 0.35               # 배경음악 볼륨 (효과음보다 낮게)
+BGM_COMBAT_TRACKS = ('game1', 'game2', 'game3')  # 전투 BGM 후보 (런마다 랜덤)
+BGM_MENU_TRACK = 'lobby'        # 메인 메뉴 BGM

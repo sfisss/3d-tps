@@ -28,6 +28,7 @@ class SubmergeRush(AttackPattern):
     def begin_telegraph(self, boss):
         boss.hittable = False          # 잠수 중에는 맞지 않는다
         boss.body.enabled = False
+        fx.play_sound('dive')          # 수중 잠행
         fx.burst(boss.ground_position + Vec3(0, 0.3, 0), color.cyan, count=8, speed=5)
         self.point = Vec3(boss.player.world_position)
         self.disc = boss.spawn_telegraph_disc(self.point, config.LEVIA_RUSH_RADIUS)
@@ -136,7 +137,7 @@ class Vortex(AttackPattern):
 
 
 class Leviathan(BossBase):
-    boss_name = 'LEVIATHAN'
+    boss_name = '리바이어던'
     arena_shape = 'circle'
     arena_water = True
 
@@ -156,6 +157,7 @@ class Leviathan(BossBase):
             'water_columns', config.LEVIA_COLUMN_BULLETS, config.LEVIA_COLUMN_DAMAGE,
             config.LEVIA_COLUMN_SPEED, config.LEVIA_COLUMN_RECOVERY,
             waves=config.LEVIA_COLUMN_WAVES, wave_delay=config.LEVIA_COLUMN_WAVE_DELAY,
+            fire_sound='water',
         ))
         self.register_pattern(TidalWave())
         self.register_pattern(Vortex())

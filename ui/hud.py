@@ -27,7 +27,7 @@ class HUD(Entity):
         # HP 바 (좌하단)
         bar_x, bar_y = -0.85, -0.42
         self.hp_label = Text(
-            parent=self, text='HP', position=(bar_x, bar_y + 0.035), scale=0.7,
+            parent=self, text='체력', position=(bar_x, bar_y + 0.035), scale=0.7,
         )
         self.hp_bg = Entity(
             parent=self,
@@ -142,7 +142,7 @@ class HUD(Entity):
         self.dash_fill.color = color.cyan if dash_ratio >= 1 else color.orange
 
         sm = self.stage_manager
-        self.stage_label.text = f'STAGE {sm.stage}/{config.STAGE_COUNT}'
+        self.stage_label.text = f'스테이지 {sm.stage}/{config.STAGE_COUNT}'
         for i, icon in enumerate(self.life_icons):
             icon.enabled = i < sm.lives
 
@@ -154,7 +154,7 @@ class HUD(Entity):
             self.boss_name_label.text = sm.boss_label
             self.boss_fill.scale_x = config.HUD_BOSS_BAR_WIDTH * sm.boss_hp_ratio
 
-        self.gold_label.text = f'GOLD {self.economy.display_gold}'
+        self.gold_label.text = f'골드 {self.economy.display_gold}'
 
         # 탈출 기믹 목표/진행도 (개방 후에는 카운트다운으로 대체)
         gimmick = sm.gimmick
@@ -162,13 +162,13 @@ class HUD(Entity):
         self.gimmick_label.enabled = show_gimmick
         if show_gimmick:
             self.gimmick_label.text = (
-                f'ESCAPE: {gimmick.hud_label} [{gimmick.progress}/{gimmick.required}]')
+                f'탈출: {gimmick.hud_label} [{gimmick.progress}/{gimmick.required}]')
 
         # 탈출 카운트다운 + 탈출구 방향 화살표
         self.escape_timer_label.enabled = sm.escape_active
         self.gate_arrow.enabled = sm.escape_active
         if sm.escape_active:
-            self.escape_timer_label.text = f'ESCAPE {max(0.0, sm.escape_time_left):.1f}s'
+            self.escape_timer_label.text = f'탈출 {max(0.0, sm.escape_time_left):.1f}초'
             to_gate = sm.gate_world_position - self.player.world_position
             bearing = math.degrees(math.atan2(to_gate.x, to_gate.z))
             relative = bearing - camera.world_rotation_y

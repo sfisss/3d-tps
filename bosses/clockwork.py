@@ -47,7 +47,8 @@ class TimeZones(AttackPattern):
                 config.CLOCK_ZONE_RADIUS, factor, config.CLOCK_ZONE_DURATION,
                 parent=boss.hazard_parent,
             )
-        fx.play_sound('time_zone')
+            # 가속 구역은 windup, 감속 구역은 winddown
+            fx.play_sound('time_haste' if factor >= 1.0 else 'time_slow')
 
     def cleanup(self, boss):
         for disc in self.discs:
@@ -56,7 +57,7 @@ class TimeZones(AttackPattern):
 
 
 class ClockworkGuardian(BossBase):
-    boss_name = 'CLOCKWORK GUARDIAN'
+    boss_name = '시계탑 수호자'
     arena_shape = 'circle'
     arena_water = False
 

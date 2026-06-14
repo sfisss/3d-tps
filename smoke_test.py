@@ -315,11 +315,11 @@ def phase_f_gimmicks(app, arena, player, pool):
 
     simulate_charge_through(gim.pillars[0])
     assert gim.progress == 1
-    assert abs(econ.stage_penalty - 1.0) < 1e-9  # 일부 달성은 페널티 없음
+    assert abs(econ.stage_penalty - 1.0) < 1e-9  # 일부 달성은 보너스 미확정
     simulate_charge_through(gim.pillars[0])
     assert sm.escape_active and abs(econ.stage_penalty
-                                    - config.ESCAPE_GOLD_PENALTY) < 1e-9
-    print('F: FLAME KNIGHT 석주 유도 (완료 순간에만 페널티) OK')
+                                    - config.ESCAPE_GOLD_BONUS) < 1e-9
+    print('F: FLAME KNIGHT 석주 유도 (완료 순간에만 보너스) OK')
 
     # ── 크리스탈 고르곤: 궤도 수정 — 이동 확인 후 격파 ──────
     boss, gim = begin(CrystalGorgon)
@@ -353,20 +353,24 @@ def phase_f_gimmicks(app, arena, player, pool):
     assert sm.escape_active
     print('F: STORM DRAGON 낙뢰 유도 OK')
 
-    # ── 역병 의사: 유도 독병 공중 요격 ─────────────────────
+    # ── 역병 의사: 유도 독병 공중 요격 (독병 1개당 5번 명중 필요) ──
     boss, gim = begin(PlagueDoctor)
     for _ in range(config.GIMMICK_FLASK_INTERCEPTS):
         progress = gim.progress
         flask = pool.spawn(Vec3(15, 1.5, 0), Vec3(0, 0, 1), 5, faction='enemy',
                            speed=0.01, radius=config.PLAGUE_FLASK_BULLET_RADIUS,
                            homing_target=player, turn_rate=1)
-        pool.spawn(Vec3(15, 1.5, -5), Vec3(0, 0, 1), config.PLAYER_DAMAGE,
-                   speed=10)  # 저속: 프레임 간 통과(터널링) 방지
-        step_until(app, lambda: gim.progress > progress, timeout=3,
-                   what='flask intercept')
-        assert not flask.enabled  # 독병 격추
+        for _ in range(config.GIMMICK_FLASK_HP - 1):  # 4번까지는 부서지지 않는다
+            pool.spawn(Vec3(flask.world_position), Vec3(0, 0, 1),
+                       config.PLAYER_DAMAGE, speed=0.01)
+            app.step()
+            assert flask.enabled and gim.progress == progress
+        pool.spawn(Vec3(flask.world_position), Vec3(0, 0, 1),
+                   config.PLAYER_DAMAGE, speed=0.01)  # 5번째 명중 → 파괴
+        app.step()
+        assert not flask.enabled and gim.progress == progress + 1
     assert sm.escape_active
-    print('F: PLAGUE DOCTOR 독병 요격 OK')
+    print('F: PLAGUE DOCTOR 독병 요격 (5히트 파괴) OK')
 
     # ── 거울 인형: 거울 파괴 → 보스 경직 보상 ──────────────
     boss, gim = begin(MirrorDoll)
@@ -441,20 +445,27 @@ def phase_d_units():
     from economy import Economy
     from save_system import SaveSystem
 
-    # 대미지 골드 0.1/dmg, 페널티 곱연산(사망 0.5 × 탈출 0.8 = 0.4), 내림 정산
+    # 대미지 골드 0.1/dmg, 배수 곱연산(사망 0.5 × 탈출 보너스 1.1 = 0.55), 내림 정산
     econ = Economy()
     econ.start_run(0)
     econ.add_damage_gold(100)
     assert abs(econ.stage_gold - 10) < 1e-9
-    econ.apply_escape_penalty()
+    econ.apply_escape_bonus()
     econ.apply_death_penalty()
-    assert abs(econ.stage_penalty - 0.4) < 1e-9
-    assert econ.settle_stage() == 4 and econ.gold == 4
+    assert abs(econ.stage_penalty - 0.55) < 1e-9
+    assert econ.settle_stage() == 5 and econ.gold == 5
 
     # 처치 보너스 = 최대 HP × 0.05, 정산 후 스테이지 상태 리셋
     econ.add_kill_bonus(1000)
     assert econ.stage_penalty == 1.0
-    assert econ.settle_stage() == 50 and econ.gold == 54
+    assert econ.settle_stage() == 50 and econ.gold == 55
+
+    # 탈출 보너스: 스테이지 배수 ×1.1 + 보유 골드 즉시 ×1.1
+    econ2 = Economy()
+    econ2.start_run(100)
+    econ2.apply_escape_bonus()
+    assert econ2.gold == 110
+    assert abs(econ2.stage_penalty - config.ESCAPE_GOLD_BONUS) < 1e-9
 
     # 특수 재화 전환: 기본 10%, 차감 목숨 +5%/개, 클리어 ×1.5, 내림
     econ.start_run(999)
@@ -521,11 +532,30 @@ def phase_c_game_flow(app):
     assert game.state == GameState.MENU
     game.input('t')
     assert game.state == GameState.TUTORIAL and game.tutorial_overlay.enabled
-    assert 'ESCAPE IS DISABLED' in game.tutorial_overlay.text
-    assert 'FORCED TO 1' in game.tutorial_overlay.text
+    assert '탈출 불가' in game.tutorial_overlay.text
+    assert '목숨이 1로 고정' in game.tutorial_overlay.text
     game.input('enter')
     assert game.state == GameState.MENU
     print('C: 메뉴/튜토리얼 (최종 스테이지 규칙 명시) OK')
+
+    # ── 설정: 슬라이더로 감도/채널 음량 조절 → save + fx 반영 ──
+    import fx
+    assert fx._category('shoot') == 'player' and fx._category('boss_hit') == 'enemy'
+    game.input('s')  # 메뉴 → 설정
+    assert game.state == GameState.SETTINGS and game.settings.enabled
+    game.settings.vol_music.value = 50
+    game.settings._on_volume('music', game.settings.vol_music)
+    game.settings.vol_enemy.value = 0
+    game.settings._on_volume('enemy', game.settings.vol_enemy)
+    game.settings.sens.value = 80
+    game.settings._on_sensitivity()
+    assert abs(game.save.volumes['music'] - 0.5) < 1e-9
+    assert abs(fx._channel_volume['enemy'] - 0.0) < 1e-9
+    assert game.save.sensitivity == 80 and game.camera_rig.sensitivity == 80
+    assert SaveSystem(TEST_SAVE).volumes['music'] == 0.5  # 파일에 저장됨
+    game.input('escape')  # 설정 → 메뉴 복귀
+    assert game.state == GameState.MENU and not game.settings.enabled
+    print('C: 설정 (감도/플레이어·적·음악 음량 슬라이더 → 저장/적용) OK')
 
     game.input('enter')  # 새 런 시작
     assert game.state == GameState.COMBAT
@@ -557,25 +587,29 @@ def phase_c_game_flow(app):
     assert abs(econ.stage_penalty - 1.0) < 1e-9 and not sm.escape_active
     gim.targets[0].take_damage(9999)        # 마지막 목표 → 개방
     assert sm.escape_active and sm.escape_used
-    assert abs(econ.stage_penalty - config.ESCAPE_GOLD_PENALTY) < 1e-9
+    assert abs(econ.stage_penalty - config.ESCAPE_GOLD_BONUS) < 1e-9
     assert boss.weakened and game.arena.gate is not None
     gate = sm.gate_world_position
     game.player.position = Vec3(gate.x, 0, gate.z)  # 탈출구로 이동
     step_until(app, lambda: game.state == GameState.SHOP, what='escape -> shop')
-    assert econ.gold == 16        # floor(20 × 0.8)
+    assert econ.gold == 22        # floor(20 × 1.1)
     assert sm.lives == config.RUN_LIVES  # 탈출은 목숨 유지
-    print('C: 탈출 경로 (기믹 완료 → 약화+탈출구 → 도달 → 상점, 페널티 0.8) OK')
+    print('C: 탈출 경로 (기믹 완료 → 약화+탈출구 → 도달 → 상점, 보너스 1.1) OK')
 
     # ── 상점: 구매 / 리롤 / 효과 적용 ─────────────────────
     shop = game.shop
     econ.gold = 1000
     shop.offers = [by_id['power'], by_id['triple'], by_id['light']]
     shop.refresh()
+    # 가격은 스테이지 배수(×1.n)가 적용되므로 shop.price()로 비교
+    p_power = shop.price(by_id['power'])
+    p_triple = shop.price(by_id['triple'])
+    assert p_power > by_id['power']['price']  # 스테이지 배수로 인상됨
     assert shop.buy(0) and abs(stats.damage_mult - 1.2) < 1e-9
-    assert econ.gold == 1000 - by_id['power']['price']
+    assert econ.gold == 1000 - p_power
     assert shop.buy(1) and stats.triple_shot
-    assert econ.gold == 1000 - by_id['power']['price'] - by_id['triple']['price']
-    assert econ.spent == by_id['power']['price'] + by_id['triple']['price']
+    assert econ.gold == 1000 - p_power - p_triple
+    assert econ.spent == p_power + p_triple
     assert shop.offers[0] is None and not shop.buy(0)  # 매진 슬롯 재구매 불가
     gold_before_reroll = econ.gold
     shop.reroll()
@@ -647,10 +681,10 @@ def phase_c_game_flow(app):
     step_until(app, lambda: not sm.escape_active, timeout=3, what='escape timeout')
     assert game.arena.gate is None and not boss3.weakened  # 원상 복구
     assert sm.escape_used and gim3.done and not gim3.targets
-    assert abs(econ.stage_penalty - config.ESCAPE_GOLD_PENALTY) < 1e-9  # 페널티 유지
+    assert abs(econ.stage_penalty - config.ESCAPE_GOLD_BONUS) < 1e-9  # 보너스 잔존
     sm.open_escape()  # 스테이지당 1회 — 재개방 불가
     assert not sm.escape_active and game.arena.gate is None
-    print('C: 탈출 실패 (시간 초과 → 복구, 1회 제한, 페널티 잔존) OK')
+    print('C: 탈출 실패 (시간 초과 → 복구, 1회 제한, 보너스 잔존) OK')
 
     # ── 분열 회귀 (스테이지 6) ────────────────────────────
     sm.start_stage(6)
@@ -683,8 +717,8 @@ def phase_c_game_flow(app):
     assert sm.lives == 0
     assert game.save.special == expected_go
     assert SaveSystem(TEST_SAVE).special == expected_go  # 파일 반영
-    assert 'REACHED STAGE: 10/10' in game.settle_overlay.text  # 도달 스테이지 표시
-    assert 'GOLD SPENT' in game.settle_overlay.text  # 소모 골드 표시
+    assert '도달 스테이지: 10/10' in game.settle_overlay.text  # 도달 스테이지 표시
+    assert '사용 골드' in game.settle_overlay.text  # 소모 골드 표시
     print(f'C: 게임 오버 → 특수 재화 +{expected_go} (15%, 소모분 50% 포함) OK')
 
     # ── 영구 상점 구매 ────────────────────────────────────
@@ -746,6 +780,8 @@ def phase_c_game_flow(app):
 
 def main():
     app = Ursina(window_type='none')
+    from ursina import Text
+    Text.default_font = config.UI_FONT   # 한글 폰트 로드 검증 포함
     arena, player, pool = phase_a_task1(app)
     phase_b_boss_units(app, arena, player, pool)
     phase_e_boss_roster(app, arena, player, pool)

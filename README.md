@@ -23,9 +23,14 @@ python smoke_test.py   # 헤드리스 스모크 테스트 (GUI 불필요)
 | 우클릭 (홀드) | 줌 (FOV 60 → 40) |
 | Left Shift | 대시 (구르기 교본 구매 시 구르기) |
 | V | 카메라 어깨 좌/우 전환 |
-| ESC | 일시정지 (재개 / [M] 메인 메뉴 / ←→ 마우스 감도 조절) |
+| ESC | 일시정지 (재개 / [S] 설정 / [M] 메인 메뉴) |
+| S | 설정 (메인 메뉴·일시정지에서 — 슬라이더로 감도/음량 조절) |
 | ENTER | 메뉴/상점/정산 화면 진행 |
 | 1~4 / R | 상점 구매 / 리롤 |
+
+게임 내 텍스트는 한국어로 표시된다 (`assets/fonts/NanumGothic.ttf`).
+**설정** 화면(메인 메뉴·일시정지에서 [S])에서 마우스 감도와
+**플레이어 / 적 / 음악** 음량을 슬라이더로 조절할 수 있다 (값은 `save.json`에 저장).
 
 ## 게임 흐름
 
@@ -36,7 +41,8 @@ python smoke_test.py   # 헤드리스 스모크 테스트 (GUI 불필요)
   역병 의사, 거울 인형, 대장장이 골렘, 심해어 리바이어던(원형+물),
   시계탑 수호자(원형). 모든 공격은 0.8초 텔레그래프를 가지며,
   **등장 스테이지 6 이상이면 후반 패턴이 추가**된다.
-- 보스 HP = `1000 × 100^((n-1)/9)`, 속도/탄막 밀도 = `1.1^(n-1)` 배.
+- 보스 HP = `1000 × 100^((n-1)/9)`, 속도/탄막 밀도 = `1.1^(n-1)` 배,
+  **공격력(플레이어가 받는 피해) = `1.1^(n-1)` 배** (스테이지마다 1.1배).
 - 스테이지마다 장애물 4~8개가 랜덤 배치된다 (탈출 장치 위치는 고정).
 - 모든 추적형 예고(조준 레이저, 연속 돌진, 수면 융기)는 발동 전 0.3초간
   방향이 고정되고, 유도탄은 2초 후 추적을 멈추고 직진한다.
@@ -44,9 +50,9 @@ python smoke_test.py   # 헤드리스 스모크 테스트 (GUI 불필요)
   다음 스테이지로 진행.
   - **탈출 기믹**: 보스마다 다른 수행 목표가 발광 오브젝트로 배치된다
     (좌상단 HUD에 목표/진행도 표시). 완료 순간 보스 약화 + 랜덤 벽 탈출구
-    개방 + 골드 ×0.8 확정, 20초 내 도달. 진행도는 스테이지 내 유지되고
-    1~2개만 부순 상태에서는 페널티가 없다. 개방은 스테이지당 1회.
-    **스테이지 10에서는 탈출 불가.**
+    개방 + **해당 스테이지 골드 ×1.1 보너스 + 보유 골드 ×1.1 확정**, 20초 내 도달.
+    진행도는 스테이지 내 유지되고 1~2개만 부순 상태에서는 보너스가 확정되지 않는다.
+    개방은 스테이지당 1회. **스테이지 10에서는 탈출 불가.**
     | 보스 | 탈출 기믹 |
     |---|---|
     | 슬라임 킹 | 점액 결정 3개 사격 파괴 |
@@ -54,13 +60,14 @@ python smoke_test.py   # 헤드리스 스모크 테스트 (GUI 불필요)
     | 크리스탈 고르곤 | 상공 궤도 비행 수정 3개 격파 |
     | 기계 거미 | 4면 벽 전력 노드 중 3개 파괴 |
     | 뇌운 드래곤 | 낙뢰를 피뢰침 2개에 유도 |
-    | 역병 의사 | 유도 독병 3개 공중 요격 |
+    | 역병 의사 | 유도 독병 3개 공중 요격 (각 5회 명중 시 파괴) |
     | 거울 인형 | 거울 3개 파괴 (파괴 시 보스 1초 경직) |
     | 대장장이 골렘 | 냉각 밸브 3개 터치 (즉발) |
     | 심해어 리바이어던 | 수직 사슬 3개 사격 절단 (큰 표적) |
     | 시계탑 수호자 | 벽면 톱니 3개를 빨→초→파 순서로 사격 |
   - 골드: 대미지 1당 0.1 + 처치 보너스(최대 HP×0.05). 소환물 피해도 골드.
-    페널티 곱연산 — 사망 ×0.5, 탈출 ×0.8.
+    스테이지 배수 곱연산 — 사망 ×0.5(페널티), 탈출 ×1.1(보너스, +보유 골드 ×1.1).
+  - 상점 아이템 가격은 현재 스테이지에 비례해 인상된다 (×`1 + 0.1·n`).
 - 목숨 2개(영구 업그레이드로 3개). **스테이지 10 진입 시 목숨 1로 고정.**
 - 런 종료 시 (보유 골드 + 상점에서 쓴 골드의 50%)의 10%(+차감 목숨 ×5%,
   클리어 ×1.5는 보유분에만)가 특수 재화로 전환되어 `save.json`에 저장
@@ -84,31 +91,47 @@ economy.py         골드 적립/페널티/정산, 특수 재화 전환
 shop.py            런 내 상점 + 영구 업그레이드 상점 UI
 save_system.py     save.json 저장/로드, 영구 업그레이드
 run_stats.py       런 한정 능력치 (영구 + 아이템 합산)
-fx.py              파티클 이펙트 + 사운드 훅
-ui/hud.py          HUD (크로스헤어/HP/보스 바/골드/목숨/탈출 UI)
+fx.py              파티클 이펙트 + 사운드(훅→mp3 매핑, 채널 음량) + BGM
+ui/hud.py          HUD (크로스헤어/체력/보스 바/골드/목숨/탈출 UI)
+ui/settings.py     설정 화면 (마우스 감도 + 플레이어/적/음악 음량 슬라이더)
 smoke_test.py      헤드리스 검증 (회귀 + 보스 10종 + 통합 흐름)
+game_sound/        사운드 에셋 (mp3) — 효과음 + BGM
+assets/fonts/      한글 폰트 (NanumGothic, SIL OFL)
 ```
 
 ## 밸런스 튜닝 가이드 (config.py)
 
 | 조정 포인트 | 상수 |
 |---|---|
-| 난이도 곡선 | `BOSS_HP_BASE`, `BOSS_HP_FINAL_MULT`, `STAGE_SCALE_BASE` |
+| 난이도 곡선 | `BOSS_HP_BASE`, `BOSS_HP_FINAL_MULT`, `STAGE_SCALE_BASE`, `BOSS_DAMAGE_SCALE_BASE` |
 | 후반 패턴 시작 | `LATE_PATTERN_STAGE` |
 | 플레이어 기본기 | `PLAYER_*`, `DASH_*` |
 | 반응 시간 보장 | `BOSS_AIM_LOCK_TIME`, `HOMING_DURATION`, `BOSS_TELEGRAPH_TIME` |
 | 카메라 / 감도 | `CAMERA_*`, `MOUSE_SENSITIVITY`, `SENSITIVITY_*` |
-| 탈출 리스크/보상 | `ESCAPE_TIME_LIMIT`, `ESCAPE_GOLD_PENALTY`, `BOSS_WEAKEN_*` |
-| 탈출 기믹 난이도 | `GIMMICK_*` (표적 HP/개수/판정 반경/궤도 속도) |
+| 탈출 리스크/보상 | `ESCAPE_TIME_LIMIT`, `ESCAPE_GOLD_BONUS`, `ESCAPE_HELD_GOLD_BONUS`, `BOSS_WEAKEN_*` |
+| 탈출 기믹 난이도 | `GIMMICK_*` (표적 HP/개수/판정 반경/궤도 속도/독병 명중 수) |
+| 상점 가격 인상 | `SHOP_PRICE_STAGE_STEP` (스테이지당 가격 배수 증가폭) |
 | 경제 속도 | `GOLD_PER_DAMAGE`, `KILL_BONUS_HP_RATIO`, `DEATH_GOLD_PENALTY` |
 | 메타 성장 속도 | `SPECIAL_BASE_RATE`, `SPENT_GOLD_CONVERT_RATIO`, `CLEAR_GOLD_BONUS`, `PERM_*`, `PERM_UPGRADES` |
 | 상점 아이템 | `SHOP_ITEMS` (가격/효과 데이터 테이블 — 항목 추가로 확장) |
 | 보스별 수치 | `SLIME_*`, `FLAME_*`, `GORGON_*`, `SPIDER_*`, `DRAGON_*`, `PLAGUE_*`, `MIRROR_*`, `GOLEM_*`, `LEVIA_*`, `CLOCK_*` |
 | 장애물 밀도 | `OBSTACLE_MIN_COUNT`, `OBSTACLE_MAX_COUNT` |
+| 사운드 볼륨 / BGM | `SFX_VOLUME`, `BGM_VOLUME`, `BGM_COMBAT_TRACKS`, `BGM_MENU_TRACK` |
 
 ## 사운드
 
-`assets/sfx/<이름>.wav` 파일을 넣으면 자동 재생된다 (없으면 무시).
-훅 이름: `shoot, dash, player_hit, boss_hit, boss_death, minion_death,
-explosion, summon, teleport, charge, slam, strike, volley, boss_shot,
-thunder, wave, splash, vortex, shockwave, rage, time_zone, escape_open, buy`.
+효과음/BGM은 `game_sound/<파일>.mp3` 에 들어 있고, `fx.py`의 `_SOUND_FILES`
+딕셔너리가 **논리 훅 이름 → 파일**을 매핑한다 (매핑/파일이 없으면 무음 처리되어
+게임은 정상 동작). 볼륨은 `config.SFX_VOLUME` / `config.BGM_VOLUME`.
+
+- **효과음**: `fx.play_sound('<훅>')` — 플레이어(사격/산탄/대시/구르기/피격/사망),
+  보스 공통(등장/피격/사망/약화), 보스 10종 패턴음, 탈출 기믹 파괴음,
+  탈출 흐름(개방=약화/성공/닫힘), 상점(구매/실패/리롤), UI(일시정지), 클리어 팡파레.
+  - 같은 파일을 여러 훅이 공유할 수 있다 (예: 해일·소용돌이 = `waterwhoosh`).
+  - 보스마다 같은 종류의 공격도 다른 소리를 낸다 — 공용 패턴
+    (`MultiStrike`/`RadialVolley`/`AimedBurst`)에 `telegraph_sound`/`strike_sound`/
+    `fire_sound` 인자를 줘서 보스별 발사·타격음을 지정한다.
+- **BGM**: `fx.play_bgm('<트랙>')` — 루프 재생, 같은 트랙이면 재시작하지 않는다.
+  메인 메뉴 = lobby, 전투 = `BGM_COMBAT_TRACKS` 중 런마다 랜덤 1곡(스테이지가
+  바뀌어도 유지). 일시정지/상점에서도 전투곡이 이어지고, 클리어/게임오버 시 정지된다.
+- 미사용 파일: `softclick.mp3`(아이템 호버 — 상점이 키보드 조작이라 호버 이벤트 없음).

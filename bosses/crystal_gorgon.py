@@ -10,6 +10,7 @@ import math
 from ursina import Entity, Vec3, color, destroy
 
 import config
+import fx
 from boss_base import AttackPattern, BossBase
 from bosses.common import (BeamVisual, TelegraphLine, line_hits_player, yaw_to,
                            yaw_direction)
@@ -30,6 +31,7 @@ class HomingCrystals(AttackPattern):
 
     def begin_execute(self, boss):
         self.cleanup(boss)
+        fx.play_sound('crystal_shot')
         count = max(1, round(config.GORGON_CRYSTAL_COUNT * boss.density_mult))
         split = config.GORGON_SPLIT_COUNT if boss.late_patterns_enabled else 0
         for i in range(count):
@@ -54,12 +56,14 @@ class AimedLaser(AttackPattern):
     """조준 레이저: 예고 선이 플레이어를 따라가다 발사 순간 고정된다."""
 
     name = 'aimed_laser'
+    telegraph_time = config.GORGON_LASER_CHARGE
     recovery = config.GORGON_LASER_RECOVERY
 
     def __init__(self):
         self.line = None
 
     def begin_telegraph(self, boss):
+        fx.play_sound('laser_charge')  # 레이저 차징
         self.yaw = yaw_to(boss.ground_position, boss.player.world_position)
         self.line = TelegraphLine(
             boss.ground_position, self.yaw, config.GORGON_LASER_RANGE,
@@ -78,6 +82,7 @@ class AimedLaser(AttackPattern):
 
     def begin_execute(self, boss):
         self.cleanup(boss)
+        fx.play_sound('laser_fire')
         origin = boss.ground_position
         BeamVisual(origin, self.yaw, config.GORGON_LASER_RANGE,
                    config.GORGON_LASER_WIDTH)
@@ -113,6 +118,7 @@ class SweepLaser(AttackPattern):
         if self.line:
             destroy(self.line)
             self.line = None
+        fx.play_sound('laser_fire')
         self.elapsed = 0.0
         self._tick = 0.0
         self.beam = Entity(position=Vec3(boss.x, 0.1, boss.z), rotation_y=self.yaw)
@@ -146,7 +152,7 @@ class SweepLaser(AttackPattern):
 
 
 class CrystalGorgon(BossBase):
-    boss_name = 'CRYSTAL GORGON'
+    boss_name = '크리스탈 고르곤'
     arena_shape = 'square'
     arena_water = False
 

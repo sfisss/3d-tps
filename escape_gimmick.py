@@ -27,12 +27,14 @@ class GimmickTarget(Entity):
     """발광 사격 표적: 플레이어 탄에 맞고, HP 소진 시 파괴 → 기믹 진행."""
 
     def __init__(self, gimmick, position, hp, radius, tint,
-                 model='sphere', body_scale=None, **kwargs):
+                 model='sphere', body_scale=None, destroy_sound='minion_death',
+                 **kwargs):
         super().__init__(position=position, **kwargs)
         self.gimmick = gimmick
         self.hp = hp
         self.hit_radius = radius
         self.tint = tint
+        self.destroy_sound = destroy_sound
         self.alive = True
         self.hittable = True
         self.body = Entity(
@@ -57,7 +59,7 @@ class GimmickTarget(Entity):
         fx.burst(self.world_position, self.tint, count=3, speed=4, size=0.1)
         if self.hp <= 0:
             fx.burst(self.world_position, self.tint, count=10, speed=8)
-            fx.play_sound('minion_death')
+            fx.play_sound(self.destroy_sound)
             gimmick = self.gimmick
             self.despawn()
             gimmick.on_target_destroyed(self)
@@ -143,6 +145,7 @@ class ShootTargets(EscapeGimmick):
     body_model = 'sphere'
     body_scale = None
     tint = color.cyan
+    destroy_sound = 'minion_death'
 
     def build(self):
         height = (self.target_height if self.target_height is not None
@@ -151,7 +154,8 @@ class ShootTargets(EscapeGimmick):
             self.targets.append(GimmickTarget(
                 self, Vec3(point.x, height, point.z), self.target_hp,
                 self.target_radius, self.tint,
-                model=self.body_model, body_scale=self.body_scale, parent=self,
+                model=self.body_model, body_scale=self.body_scale,
+                destroy_sound=self.destroy_sound, parent=self,
             ))
 
     def placement_points(self):
@@ -162,7 +166,7 @@ class ShootTargets(EscapeGimmick):
 class SlimeCrystals(ShootTargets):
     """슬라임 킹: 가장자리에 분산된 점액 결정 3개를 사격으로 파괴."""
 
-    hud_label = 'SHOOT THE SLIME CRYSTALS'
+    hud_label = '점액 결정 파괴'
     required = config.GIMMICK_SLIME_CRYSTALS
     count = config.GIMMICK_SLIME_CRYSTALS
     target_radius = 1.0
@@ -170,6 +174,7 @@ class SlimeCrystals(ShootTargets):
     body_model = 'cube'
     body_scale = (1.0, 2.2, 1.0)
     tint = color.rgb(0.35, 1.0, 0.5)
+    destroy_sound = 'slime_break'
 
 
 class FlamePillars(EscapeGimmick):
@@ -179,7 +184,7 @@ class FlamePillars(EscapeGimmick):
     — 숙련 시 15초 내 2회 유도 가능.
     """
 
-    hud_label = 'LURE CHARGES INTO PILLARS'
+    hud_label = '돌진을 석주로 유도'
     required = config.GIMMICK_PILLAR_COUNT
 
     def build(self):
@@ -211,7 +216,7 @@ class FlamePillars(EscapeGimmick):
                     self.pillars.remove(pillar)
                     fx.burst(pillar.world_position + Vec3(0, 2, 0),
                              color.rgb(0.7, 0.65, 0.55), count=14, speed=9)
-                    fx.play_sound('explosion')
+                    fx.play_sound('knight_break')
                     destroy(pillar)
                     self.add_progress()
 
@@ -224,7 +229,7 @@ class FlamePillars(EscapeGimmick):
 class OrbitingCrystals(EscapeGimmick):
     """크리스탈 고르곤: 상공을 궤도 비행하는 부유 수정 3개 격파."""
 
-    hud_label = 'SHOOT THE ORBITING CRYSTALS'
+    hud_label = '궤도 수정 격파'
     required = config.GIMMICK_ORBIT_COUNT
 
     def build(self):
@@ -233,7 +238,8 @@ class OrbitingCrystals(EscapeGimmick):
             target = GimmickTarget(
                 self, Vec3(0, config.GIMMICK_ORBIT_HEIGHT, 0),
                 config.GIMMICK_TARGET_HP, 1.0, color.rgb(0.8, 0.6, 1.0),
-                model='cube', body_scale=(1.2, 1.8, 1.2), parent=self,
+                model='cube', body_scale=(1.2, 1.8, 1.2),
+                destroy_sound='glass_break', parent=self,
             )
             target.orbit_offset = 360 * i / config.GIMMICK_ORBIT_COUNT
             self.targets.append(target)
@@ -253,11 +259,12 @@ class OrbitingCrystals(EscapeGimmick):
 class PowerNodes(ShootTargets):
     """기계 거미: 4면 벽의 전력 노드 중 3개 파괴 — 아레나를 돌며 사격."""
 
-    hud_label = 'DESTROY 3 WALL POWER NODES'
+    hud_label = '벽 전력 노드 3개 파괴'
     required = config.GIMMICK_NODE_REQUIRED
     target_radius = 0.9
     target_height = 2.4
     tint = color.rgb(1.0, 0.85, 0.2)
+    destroy_sound = 'node_break'
 
     def placement_points(self):
         inset = self.arena.inner_half - 0.8
@@ -271,7 +278,7 @@ class LightningRods(EscapeGimmick):
     낙뢰 지점이 피뢰침 GIMMICK_ROD_CATCH_RADIUS 안이면 적중.
     """
 
-    hud_label = 'LURE LIGHTNING TO THE RODS'
+    hud_label = '낙뢰를 피뢰침으로 유도'
     required = config.GIMMICK_ROD_COUNT
 
     def build(self):
@@ -303,7 +310,7 @@ class LightningRods(EscapeGimmick):
                 self.rods.remove(rod)
                 fx.burst(rod.world_position + Vec3(0, 4, 0),
                          color.rgb(1.0, 1.0, 0.5), count=12, speed=10)
-                fx.play_sound('thunder')
+                fx.play_sound('rod_strike')
                 destroy(rod)
                 self.add_progress()
 
@@ -319,8 +326,11 @@ class LightningRods(EscapeGimmick):
 class FlaskIntercept(EscapeGimmick):
     """역병 의사: 느린 유도 독병 3개를 공중에서 사격으로 요격."""
 
-    hud_label = 'SHOOT DOWN 3 POISON FLASKS'
+    hud_label = '독병 3개 공중 요격'
     required = config.GIMMICK_FLASK_INTERCEPTS
+
+    def build(self):
+        self._hits = {}  # 독병 탄환 → 누적 명중 수
 
     def update(self):
         if self.done:
@@ -329,7 +339,10 @@ class FlaskIntercept(EscapeGimmick):
         # 역병 의사의 유도탄(독병)만 요격 대상
         flasks = [b for b in active if b.faction == 'enemy' and b.turn_rate > 0]
         if not flasks:
+            self._hits = {}  # 활성 독병 없음 → 누적 카운트 정리
             return
+        flask_set = set(flasks)
+        self._hits = {b: n for b, n in self._hits.items() if b in flask_set}
         shots = [b for b in active if b.faction == 'player']
         for flask in flasks:
             for shot in shots:
@@ -339,19 +352,24 @@ class FlaskIntercept(EscapeGimmick):
                 if (flask.world_position - shot.world_position).length_squared() \
                         <= reach * reach:
                     fx.burst(flask.world_position, color.rgb(0.5, 1.0, 0.35),
-                             count=8, speed=6)
-                    fx.play_sound('minion_death')
-                    flask.despawn()
+                             count=5, speed=5)
                     if not shot.pierce:
                         shot.despawn()
-                    self.add_progress()
+                    self._hits[flask] = self._hits.get(flask, 0) + 1
+                    if self._hits[flask] >= config.GIMMICK_FLASK_HP:  # 5번 맞으면 파괴
+                        fx.burst(flask.world_position, color.rgb(0.5, 1.0, 0.35),
+                                 count=8, speed=7)
+                        fx.play_sound('flask_break')
+                        flask.despawn()
+                        self._hits.pop(flask, None)
+                        self.add_progress()
                     break
 
 
 class Mirrors(ShootTargets):
     """거울 인형: 가장자리의 거울 3개 파괴 — 파괴 시 보스 1초 경직(보상)."""
 
-    hud_label = 'SHATTER THE MIRRORS'
+    hud_label = '거울 파괴'
     required = config.GIMMICK_MIRROR_COUNT
     count = config.GIMMICK_MIRROR_COUNT
     target_radius = 1.0
@@ -359,6 +377,7 @@ class Mirrors(ShootTargets):
     body_model = 'cube'
     body_scale = (1.8, 2.6, 0.25)
     tint = color.rgb(0.75, 0.92, 1.0)
+    destroy_sound = 'mirror_break'
 
     def build(self):
         super().build()
@@ -374,7 +393,7 @@ class Mirrors(ShootTargets):
 class CoolingValves(EscapeGimmick):
     """대장장이 골렘: 냉각 밸브 3개를 터치(즉발, 정지 0초)해 용광로 냉각."""
 
-    hud_label = 'TOUCH THE COOLING VALVES'
+    hud_label = '냉각 밸브 작동'
     required = config.GIMMICK_VALVE_COUNT
 
     def build(self):
@@ -400,7 +419,7 @@ class CoolingValves(EscapeGimmick):
                 self.valves.remove(valve)
                 fx.burst(valve.world_position + Vec3(0, 1, 0), color.cyan,
                          count=10, speed=7)
-                fx.play_sound('splash')
+                fx.play_sound('valve')
                 destroy(valve)
                 self.add_progress()
 
@@ -413,7 +432,7 @@ class CoolingValves(EscapeGimmick):
 class FloodChains(ShootTargets):
     """리바이어던: 수문을 묶은 수직 사슬 3개를 사격으로 절단 (큰 표적 속사)."""
 
-    hud_label = 'SEVER THE FLOOD CHAINS'
+    hud_label = '수문 사슬 절단'
     required = config.GIMMICK_CHAIN_COUNT
     count = config.GIMMICK_CHAIN_COUNT
     target_hp = config.GIMMICK_CHAIN_HP
@@ -422,6 +441,7 @@ class FloodChains(ShootTargets):
     body_model = 'cube'
     body_scale = (0.5, 6.4, 0.5)
     tint = color.rgb(0.6, 0.9, 1.0)
+    destroy_sound = 'chain_cut'
 
 
 class _Gear(GimmickTarget):
@@ -443,7 +463,7 @@ class OrderedGears(EscapeGimmick):
     순서가 틀리면 진행만 초기화된다 (그 외 페널티 없음).
     """
 
-    hud_label = 'SHOOT GEARS IN ORDER: RED-GREEN-BLUE'
+    hud_label = '톱니 순서대로 사격: 빨-초-파'
     required = config.GIMMICK_GEAR_COUNT
     ORDER_TINTS = [
         color.rgb(1.0, 0.25, 0.2),   # 빨
@@ -465,7 +485,7 @@ class OrderedGears(EscapeGimmick):
             gear.hittable = False
             gear.body.color = color.rgb(0.25, 0.25, 0.25)  # 처리된 톱니는 어두워진다
             fx.burst(gear.world_position, gear.tint, count=8, speed=6)
-            fx.play_sound('minion_death')
+            fx.play_sound('gear_hit')
             self.add_progress()
         else:
             # 순서가 틀리면 진행만 초기화 — 톱니는 그대로 남는다

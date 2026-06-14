@@ -62,8 +62,9 @@ class Shop(_Screen):
         self.stats = stats
         self.player = player
         self.offers = [None] * config.SHOP_SLOTS
+        self.price_mult = 1.0   # open(stage)에서 스테이지별 배수로 갱신
 
-        self.title = Text(parent=self, text='SHOP', origin=(0, 0), position=(0, 0.34), scale=2)
+        self.title = Text(parent=self, text='상점', origin=(0, 0), position=(0, 0.34), scale=2)
         self.gold_label = Text(parent=self, text='', origin=(0, 0), position=(0, 0.27), scale=1.2)
         self.slot_labels = [
             Text(parent=self, text='', origin=(-0.5, 0), position=(-0.35, 0.15 - i * 0.13), scale=1.0)
@@ -71,17 +72,23 @@ class Shop(_Screen):
         ]
         self.footer = Text(
             parent=self,
-            text=f'[1-{config.SHOP_SLOTS}] BUY    [R] REROLL ({config.SHOP_REROLL_PRICE}G)'
-                 f'    [ENTER] NEXT STAGE',
+            text=f'[1-{config.SHOP_SLOTS}] 구매    [R] 리롤 ({config.SHOP_REROLL_PRICE}G)'
+                 f'    [ENTER] 다음 스테이지',
             origin=(0, 0), position=(0, -0.3), scale=0.9,
         )
 
-    def open(self):
+    def open(self, stage=0):
+        # 아이템 가격 배수 = 1 + STEP × 현재 스테이지 (×1.n)
+        self.price_mult = 1.0 + config.SHOP_PRICE_STAGE_STEP * stage
         self.enabled = True
         self.roll()
 
     def close(self):
         self.enabled = False
+
+    def price(self, item):
+        """스테이지 배수를 반영한 실제 구매가."""
+        return int(round(item['price'] * self.price_mult))
 
     def roll(self):
         pool = item_pool(self.stats)
@@ -91,12 +98,16 @@ class Shop(_Screen):
 
     def reroll(self):
         if self.economy.spend(config.SHOP_REROLL_PRICE):
+            fx.play_sound('reroll')
             self.roll()
+        else:
+            fx.play_sound('buy_fail')
         self.refresh()
 
     def buy(self, slot):
         item = self.offers[slot] if 0 <= slot < len(self.offers) else None
-        if item is None or not self.economy.spend(item['price']):
+        if item is None or not self.economy.spend(self.price(item)):
+            fx.play_sound('buy_fail')
             return False
         apply_item(item, self.stats, self.player)
         fx.play_sound('buy')
@@ -105,14 +116,14 @@ class Shop(_Screen):
         return True
 
     def refresh(self):
-        self.gold_label.text = f'GOLD: {self.economy.gold}'
+        self.gold_label.text = f'골드: {self.economy.gold}'
         for i, label in enumerate(self.slot_labels):
             item = self.offers[i]
             if item is None:
-                label.text = f'[{i + 1}] - SOLD -'
+                label.text = f'[{i + 1}] - 품절 -'
                 label.color = color.gray
             else:
-                label.text = f"[{i + 1}] {item['name']}  ({item['price']}G)\n     {item['desc']}"
+                label.text = f"[{i + 1}] {item['name']}  ({self.price(item)}G)\n     {item['desc']}"
                 label.color = color.white
 
     def input(self, key):
@@ -130,7 +141,7 @@ class PermShop(_Screen):
     def __init__(self, save, **kwargs):
         super().__init__(**kwargs)
         self.save = save
-        self.title = Text(parent=self, text='PERMANENT UPGRADES', origin=(0, 0),
+        self.title = Text(parent=self, text='영구 강화', origin=(0, 0),
                           position=(0, 0.34), scale=2)
         self.balance_label = Text(parent=self, text='', origin=(0, 0), position=(0, 0.27), scale=1.2)
         self.lines = [
@@ -139,7 +150,7 @@ class PermShop(_Screen):
         ]
         self.footer = Text(
             parent=self,
-            text=f'[1-{len(config.PERM_UPGRADES)}] BUY    [ENTER] MAIN MENU',
+            text=f'[1-{len(config.PERM_UPGRADES)}] 구매    [ENTER] 메인 메뉴',
             origin=(0, 0), position=(0, -0.32), scale=0.9,
         )
 
@@ -151,16 +162,16 @@ class PermShop(_Screen):
         self.enabled = False
 
     def refresh(self):
-        self.balance_label.text = f'SPECIAL: {self.save.special}'
+        self.balance_label.text = f'특수 재화: {self.save.special}'
         for i, upgrade in enumerate(config.PERM_UPGRADES):
             uid = upgrade['id']
             level = self.save.level(uid)
             max_level = upgrade['max_level']
             level_text = f'Lv{level}' + (f'/{max_level}' if max_level is not None else '')
             if self.save.is_maxed(uid):
-                price_text = 'MAX'
+                price_text = '최대'
             else:
-                price_text = f'{self.save.price(uid)} SP'
+                price_text = f'{self.save.price(uid)} 재화'
             self.lines[i].text = (
                 f"[{i + 1}] {upgrade['name']}  {level_text}  ({price_text})\n"
                 f"     {upgrade['desc']}"
@@ -171,5 +182,6 @@ class PermShop(_Screen):
             return
         index = {str(i + 1): i for i in range(len(config.PERM_UPGRADES))}.get(key)
         if index is not None:
-            self.save.buy(config.PERM_UPGRADES[index]['id'])
+            ok = self.save.buy(config.PERM_UPGRADES[index]['id'])
+            fx.play_sound('buy' if ok else 'buy_fail')
             self.refresh()

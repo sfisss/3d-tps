@@ -2,7 +2,8 @@
 
 - 대미지 골드는 스테이지 단위로 실시간 적립되고(stage_gold),
   스테이지 종료 시 페널티 배율을 곱해 보유 골드(gold)로 정산된다.
-- 페널티는 곱연산: 사망 ×0.5, 탈출 장치 ×0.8, 둘 다 ×0.4.
+- 스테이지 배수는 곱연산: 사망 ×0.5(페널티), 탈출 ×1.1(보너스).
+  탈출은 추가로 보유 골드에도 ×1.1을 즉시 곱한다.
 - 특수 재화 전환 기준 = 보유 골드 + 상점에서 쓴 골드 × SPENT_GOLD_CONVERT_RATIO
   (상점 소비가 손해만 되지 않도록 소모분의 일부도 전환에 포함).
 """
@@ -41,9 +42,10 @@ class Economy:
     def apply_death_penalty(self):
         self.stage_penalty *= config.DEATH_GOLD_PENALTY
 
-    def apply_escape_penalty(self):
-        """탈출 장치 작동 순간 확정 — 이후 보스를 처치해도 유지된다."""
-        self.stage_penalty *= config.ESCAPE_GOLD_PENALTY
+    def apply_escape_bonus(self):
+        """탈출 기믹 완료 순간 확정: 스테이지 보상 배수 ×1.1 + 보유 골드 ×1.1."""
+        self.stage_penalty *= config.ESCAPE_GOLD_BONUS
+        self.gold = math.floor(self.gold * config.ESCAPE_HELD_GOLD_BONUS)
 
     # ── 정산 / 소비 ───────────────────────────────────────
     def settle_stage(self):

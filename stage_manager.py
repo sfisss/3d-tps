@@ -23,6 +23,9 @@ from bosses import BOSS_ROSTER
 from bosses.slime_king import SlimeKing
 from escape_gimmick import gimmick_for
 
+# 탈출구 방향 한글 표기 (배너용)
+_DIRECTION_KR = {'north': '북', 'south': '남', 'east': '동', 'west': '서'}
+
 
 class StageManager(Entity):
     def __init__(self, player, arena, bullet_pool, economy,
@@ -94,6 +97,8 @@ class StageManager(Entity):
             self.lives = config.FINAL_STAGE_LIVES
 
         self.player.reset(Vec3(*config.PLAYER_STAGE_SPAWN))
+        # 보스 공격력은 스테이지마다 1.1배 (플레이어가 받는 피해 배율로 일괄 적용)
+        self.player.incoming_damage_mult = config.BOSS_DAMAGE_SCALE_BASE ** (n - 1)
         self.stage_boss_max_hp = boss_max_hp(n)
         boss = boss_cls(
             n, self.player, self.arena, self.bullet_pool,
@@ -101,6 +106,7 @@ class StageManager(Entity):
             position=Vec3(*config.BOSS_STAGE_SPAWN),
         )
         self._track_boss(boss)
+        fx.play_sound('boss_appear')
 
         # 탈출 기믹: 보스별 수행 목표 — 최종 스테이지는 미배치 (탈출 불가)
         if n < config.STAGE_COUNT:
@@ -108,7 +114,7 @@ class StageManager(Entity):
             if gimmick_cls:
                 self.gimmick = gimmick_cls(self)
 
-        self._show_banner(f'STAGE {n}/{config.STAGE_COUNT}')
+        self._show_banner(f'스테이지 {n}/{config.STAGE_COUNT}')
 
     def _clear_stage_objects(self):
         if self.gimmick:
@@ -141,7 +147,7 @@ class StageManager(Entity):
             return
         # 마지막 보스 처치 = 스테이지 클리어 (탈출 페널티는 적용된 채 유지)
         self.economy.add_kill_bonus(self.stage_boss_max_hp)
-        self._finish_stage(f'STAGE {self.stage} CLEAR')
+        self._finish_stage(f'스테이지 {self.stage} 클리어')
 
     def _finish_stage(self, banner_text):
         """처치/탈출 공통: 정산 후 상점(다음 스테이지) 또는 런 클리어."""
@@ -191,7 +197,8 @@ class StageManager(Entity):
         to_gate = self.player.world_position - self.gate_world_position
         to_gate.y = 0
         if to_gate.length() <= config.ESCAPE_GATE_RADIUS:
-            self._finish_stage('ESCAPED')  # 목숨 유지, 처치 보너스 없음
+            fx.play_sound('escape_success')
+            self._finish_stage('탈출 성공')  # 목숨 유지, 처치 보너스 없음
         elif self.escape_time_left <= 0:
             self._fail_escape()
 
@@ -203,7 +210,7 @@ class StageManager(Entity):
         self.escape_used = True
         self.escape_active = True
         self.escape_time_left = config.ESCAPE_TIME_LIMIT
-        self.economy.apply_escape_penalty()  # 개방 순간 확정 — 처치해도 유지
+        self.economy.apply_escape_bonus()  # 개방 순간 확정 — 처치해도 유지
         direction = random.choice(list(GATE_DIRECTIONS))
         self.arena.open_gate(direction)
         for boss in self.bosses:
@@ -211,7 +218,7 @@ class StageManager(Entity):
         fx.burst(self.player.world_position + Vec3(0, 1.5, 0), color.cyan,
                  count=10, speed=7)
         fx.play_sound('escape_open')
-        self._show_banner(f'ESCAPE GATE OPEN: {direction.upper()}')
+        self._show_banner(f'탈출구 개방: {_DIRECTION_KR[direction]}쪽')
 
     def _fail_escape(self):
         """시간 초과: 탈출구 닫힘 + 보스 원상 복구. 재개방 불가."""
@@ -219,7 +226,8 @@ class StageManager(Entity):
         self.arena.close_gate()
         for boss in self.bosses:
             boss.set_weakened(False)
-        self._show_banner('GATE CLOSED')
+        fx.play_sound('gate_close')
+        self._show_banner('탈출구 폐쇄')
 
     # ── 사망 ─────────────────────────────────────────────
     def _handle_player_death(self):
@@ -234,7 +242,7 @@ class StageManager(Entity):
                 self.on_game_over()
         else:
             # 스테이지 1~9 사망: 같은 스테이지 재도전 없이 상점 → 다음 스테이지
-            self._show_banner('LIFE -1')
+            self._show_banner('목숨 -1')
             next_stage = self.stage + 1
             self._schedule(lambda: self.on_stage_complete(next_stage),
                            config.DEATH_ADVANCE_DELAY)

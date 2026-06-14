@@ -13,7 +13,7 @@ from ursina import Entity, Vec3, color, destroy
 import config
 import fx
 from boss_base import AttackPattern, BossBase
-from bosses.common import Minion, rotate_y
+from bosses.common import Minion
 
 
 class CopyFire(AttackPattern):
@@ -38,21 +38,13 @@ class CopyFire(AttackPattern):
     def update_execute(self, boss, dt):
         self.elapsed += dt
         self._timer -= dt
-        stats = boss.player.stats
         if self._timer <= 0:
-            damage = (config.PLAYER_DAMAGE * stats.damage_mult
-                      * config.MIRROR_COPY_DAMAGE_MULT)
-            aim = boss.aim_at_player()
-            if stats.triple_shot:  # 플레이어가 산탄이면 거울도 산탄
-                spread = config.TRIPLE_SHOT_SPREAD_DEG
-                for deg in (-spread, 0, spread):
-                    boss.fire_bullet(boss.muzzle_position, rotate_y(aim, deg),
-                                     damage * config.TRIPLE_SHOT_DAMAGE_MULT,
-                                     speed=config.MIRROR_COPY_BULLET_SPEED)
-            else:
-                boss.fire_bullet(boss.muzzle_position, aim, damage,
-                                 speed=config.MIRROR_COPY_BULLET_SPEED)
-            self._timer = 1.0 / (config.PLAYER_FIRE_RATE * stats.fire_rate_mult)
+            # 플레이어의 업그레이드를 복제하지 않는다: 기본 대미지 + 절반 연사 단발
+            fx.play_sound('shoot')
+            damage = config.PLAYER_DAMAGE * config.MIRROR_COPY_DAMAGE_MULT
+            boss.fire_bullet(boss.muzzle_position, boss.aim_at_player(), damage,
+                             speed=config.MIRROR_COPY_BULLET_SPEED)
+            self._timer = 1.0 / (config.PLAYER_FIRE_RATE * config.MIRROR_COPY_FIRE_RATE_MULT)
         return self.elapsed >= config.MIRROR_COPY_DURATION
 
     def cleanup(self, boss):
@@ -154,7 +146,7 @@ def _decorate_doll(entity, radius):
 
 
 class MirrorDoll(BossBase):
-    boss_name = 'MIRROR DOLL'
+    boss_name = '거울 인형'
     arena_shape = 'square'
     arena_water = False
 

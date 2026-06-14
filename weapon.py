@@ -37,8 +37,8 @@ class Weapon(Entity):
             self._cooldown = self.fire_interval
 
     def fire(self):
-        fx.play_sound('shoot')
         stats = self.player.stats
+        fx.play_sound('shotgun' if stats.triple_shot else 'shoot')
         muzzle = self.player.muzzle_world_position
         direction = self.camera_rig.aim_point() - muzzle
         if direction.length() == 0:

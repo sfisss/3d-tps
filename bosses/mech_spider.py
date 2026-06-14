@@ -31,6 +31,7 @@ class MachineGunSpray(AttackPattern):
 
     def begin_execute(self, boss):
         self.cleanup(boss)
+        fx.play_sound('spider_gun')  # 연사 시작음 (1회 — 탄당 X)
         self._count = max(1, round(config.SPIDER_GUN_BULLETS * boss.density_mult))
         self._fired = 0
         self._timer = 0.0
@@ -128,7 +129,7 @@ class SpawnBombSpiders(AttackPattern):
 
 
 class MechSpider(BossBase):
-    boss_name = 'MECH SPIDER'
+    boss_name = '기계 거미'
     arena_shape = 'square'
     arena_water = False
 
@@ -160,6 +161,7 @@ class MechSpider(BossBase):
             'web_shot', 1, config.SPIDER_WEB_DAMAGE, config.SPIDER_WEB_SPEED,
             config.SPIDER_WEB_RECOVERY, fan=True,
             bullet_radius=config.SPIDER_WEB_BULLET_RADIUS, hit_effect=web_root,
+            fire_sound='web_shot',
         ))
         self.register_pattern(ArcSlam(
             'wall_dive', config.SPIDER_DIVE_DAMAGE, config.SPIDER_DIVE_RADIUS,

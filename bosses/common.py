@@ -249,7 +249,7 @@ class MultiStrike(AttackPattern):
 
     def __init__(self, name, count, radius, damage, recovery, spread,
                  hazard_factory=None, strike_tint=color.white, late_only=False,
-                 telegraph_time=None):
+                 telegraph_time=None, telegraph_sound=None, strike_sound='strike'):
         self.name = name
         self.count = count
         self.radius = radius
@@ -261,11 +261,15 @@ class MultiStrike(AttackPattern):
         self.late_only = late_only
         if telegraph_time is not None:
             self.telegraph_time = telegraph_time
+        self.telegraph_sound = telegraph_sound  # 예고 시작음 (낙뢰 경고 등)
+        self.strike_sound = strike_sound        # 타격 발동음
         self.on_strike = None  # callable(boss, points) — 낙뢰 유도 기믹 등 외부 알림
         self.discs = []
         self.points = []
 
     def begin_telegraph(self, boss):
+        if self.telegraph_sound:
+            fx.play_sound(self.telegraph_sound)
         anchor = Vec3(boss.player.world_position)
         self.points = []
         for i in range(self.count):
@@ -289,7 +293,7 @@ class MultiStrike(AttackPattern):
                 player.take_damage(self.damage)
             if self.hazard_factory:
                 self.hazard_factory(boss, point)
-        fx.play_sound('strike')
+        fx.play_sound(self.strike_sound)
         if self.on_strike:
             self.on_strike(boss, self.points)
 
@@ -307,7 +311,7 @@ class RadialVolley(AttackPattern):
 
     def __init__(self, name, bullets, damage, speed, recovery,
                  waves=1, wave_delay=0.3, bullet_radius=None, spin=0.0,
-                 freeze=None, late_only=False):
+                 freeze=None, late_only=False, fire_sound='boss_barrage'):
         self.name = name
         self.bullets = bullets
         self.damage = damage
@@ -319,6 +323,7 @@ class RadialVolley(AttackPattern):
         self.spin = spin
         self.freeze = freeze  # (정지 시작, 정지 시간) — 시계탑 후반 패턴
         self.late_only = late_only
+        self.fire_sound = fire_sound  # 웨이브 발사음 (보스별 탄막 소리)
         self.disc = None
 
     def begin_telegraph(self, boss):
@@ -329,6 +334,8 @@ class RadialVolley(AttackPattern):
         self._clear(boss)
         self._wave = 0
         self._timer = 0.0
+        if self.freeze:  # 탄막 정지 → 일제 재가속 신호음
+            fx.play_sound('reaccel')
         self._fire_wave(boss)
 
     def update_execute(self, boss, dt):
@@ -351,7 +358,7 @@ class RadialVolley(AttackPattern):
             direction = yaw_direction(base_yaw + 360 * i / count)
             boss.fire_bullet(boss.muzzle_position, direction, self.damage,
                              speed=self.speed, **mods)
-        fx.play_sound('volley')
+        fx.play_sound(self.fire_sound)
         self._wave += 1
         self._timer = self.wave_delay
 
@@ -369,7 +376,8 @@ class AimedBurst(AttackPattern):
 
     def __init__(self, name, bullets, damage, speed, recovery,
                  interval=0.1, spread=0.0, fan=False, bullet_radius=None,
-                 homing_turn=0.0, hit_effect=None, late_only=False):
+                 homing_turn=0.0, hit_effect=None, late_only=False,
+                 fire_sound='boss_shot'):
         self.name = name
         self.bullets = bullets
         self.damage = damage
@@ -382,6 +390,7 @@ class AimedBurst(AttackPattern):
         self.homing_turn = homing_turn
         self.hit_effect = hit_effect  # callable(target) — 속박 등
         self.late_only = late_only
+        self.fire_sound = fire_sound  # 발사음 (보스별 1회 재생)
         self.disc = None
 
     def begin_telegraph(self, boss):
@@ -393,6 +402,8 @@ class AimedBurst(AttackPattern):
         if self.disc:
             destroy(self.disc)
             self.disc = None
+        if self.fire_sound:  # 발사 시작음 1회 (탄당 X — 부채꼴/연사 공통)
+            fx.play_sound(self.fire_sound)
         self._count = max(1, round(self.bullets * boss.density_mult))
         self._fired = 0
         self._timer = 0.0
@@ -426,7 +437,6 @@ class AimedBurst(AttackPattern):
             mods['hit_effect'] = self.hit_effect
         boss.fire_bullet(boss.muzzle_position, direction, self.damage,
                          speed=self.speed, **mods)
-        fx.play_sound('boss_shot')
 
     def cleanup(self, boss):
         if self.disc:

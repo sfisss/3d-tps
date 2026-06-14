@@ -11,6 +11,7 @@ import random
 from ursina import Entity, Vec3, color, destroy, lerp, scene, time
 
 import config
+import fx
 from boss_base import AttackPattern, BossBase
 
 
@@ -65,6 +66,7 @@ class JumpSlam(AttackPattern):
         self.airtime = config.SLIME_JUMP_AIRTIME / boss.speed_mult
         self.elapsed = 0.0
         boss.squash(1.35)  # 도약: 위로 늘어남
+        fx.play_sound('slime_jump')
 
     def update_execute(self, boss, dt):
         self.elapsed += dt
@@ -75,6 +77,7 @@ class JumpSlam(AttackPattern):
         if k < 1.0:
             return False
         # 착지: 광역 피해 판정
+        fx.play_sound('slime_slam')
         boss.squash(0.7, duration=0.08)
         boss.squash(1.0, duration=0.25)
         player = boss.player
@@ -122,6 +125,7 @@ class PuddleSpit(AttackPattern):
     def begin_execute(self, boss):
         self._clear_discs()
         boss.squash(1.0)
+        fx.play_sound('slime_puddle')
         for point in self.points:
             SlimePuddle(point, boss.player, parent=boss.hazard_parent or scene)
 
@@ -138,7 +142,7 @@ class PuddleSpit(AttackPattern):
 
 
 class SlimeKing(BossBase):
-    boss_name = 'SLIME KING'
+    boss_name = '슬라임 킹'
     arena_shape = 'square'
     arena_water = False
 
@@ -211,7 +215,9 @@ class SlimeKing(BossBase):
     def split(self):
         """HP 50% 이하: 본체가 사라지고 중형 슬라임 2체로 분열한다."""
         self._split_done = True
-        child_hp = max(1.0, self.hp * config.SLIME_MINI_HP_FRACTION)
+        fx.play_sound('slime_split')
+        # 분열체 둘 다 본체 최대 HP의 절반으로 동일하게 시작
+        child_hp = max(1.0, self.max_hp * config.SLIME_MINI_HP_FRACTION)
         children = []
         for i in range(config.SLIME_MINI_COUNT):
             angle = 2 * math.pi * i / config.SLIME_MINI_COUNT

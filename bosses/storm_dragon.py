@@ -28,6 +28,7 @@ class GlobalStorm(AttackPattern):
         self.safe_marker = None
 
     def begin_telegraph(self, boss):
+        fx.play_sound('thunder')  # 전역 낙뢰 차징 경고
         bound = boss.arena.inner_half - config.DRAGON_STORM_SAFE_RADIUS - 1
         self.safe_point = Vec3(random.uniform(-bound, bound), 0,
                                random.uniform(-bound, bound))
@@ -53,7 +54,7 @@ class GlobalStorm(AttackPattern):
             point = Vec3(random.uniform(-bound, bound), 0.5,
                          random.uniform(-bound, bound))
             fx.burst(point, color.rgb(1.0, 1.0, 0.5), count=5, speed=10)
-        fx.play_sound('thunder')
+        fx.play_sound('lightning')  # 낙뢰 낙하
         player = boss.player
         if player.enabled and horizontal_distance(
                 player.world_position, self.safe_point) > config.DRAGON_STORM_SAFE_RADIUS:
@@ -68,7 +69,7 @@ class GlobalStorm(AttackPattern):
 
 
 class StormDragon(BossBase):
-    boss_name = 'STORM DRAGON'
+    boss_name = '뇌운 드래곤'
     arena_shape = 'square'
     arena_water = False
 
@@ -94,10 +95,11 @@ class StormDragon(BossBase):
             config.DRAGON_BOLT_DAMAGE, config.DRAGON_BOLT_RECOVERY,
             config.DRAGON_BOLT_SPREAD, hazard_factory=bolt_hazard,
             strike_tint=color.rgb(1.0, 1.0, 0.5),
+            telegraph_sound='thunder', strike_sound='lightning',
         ))
         self.register_pattern(AimedBurst(
             'breath', config.DRAGON_BREATH_BULLETS, config.DRAGON_BREATH_DAMAGE,
             config.DRAGON_BREATH_SPEED, config.DRAGON_BREATH_RECOVERY,
-            interval=config.DRAGON_BREATH_INTERVAL, spread=6,
+            interval=config.DRAGON_BREATH_INTERVAL, spread=6, fire_sound='breath',
         ))
         self.register_pattern(GlobalStorm())

@@ -21,7 +21,7 @@ def _flame_trail(boss, point):
 
 
 class FlameKnight(BossBase):
-    boss_name = 'FLAME KNIGHT'
+    boss_name = '화염 기사'
     arena_shape = 'square'
     arena_water = False
 
@@ -46,7 +46,7 @@ class FlameKnight(BossBase):
         self.register_pattern(AimedBurst(
             'slash_wave', config.FLAME_SLASH_COUNT, config.FLAME_SLASH_DAMAGE,
             config.FLAME_SLASH_SPEED, config.FLAME_SLASH_RECOVERY,
-            spread=config.FLAME_SLASH_SPREAD, fan=True,
+            spread=config.FLAME_SLASH_SPREAD, fan=True, fire_sound='slash',
         ))
         self.register_pattern(ChargeAttack(
             'triple_charge', config.FLAME_CHARGE_DAMAGE, config.FLAME_CHARGE_SPEED,

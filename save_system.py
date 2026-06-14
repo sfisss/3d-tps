@@ -17,6 +17,8 @@ class SaveSystem:
         self.special = 0
         self.upgrades = {u['id']: 0 for u in config.PERM_UPGRADES}
         self.sensitivity = config.MOUSE_SENSITIVITY
+        # 채널별 음량 (0~1): 플레이어 효과음 / 적 효과음 / 음악
+        self.volumes = {'player': 1.0, 'enemy': 1.0, 'music': 1.0}
         self.load()
 
     # ── 저장 / 로드 ───────────────────────────────────────
@@ -30,6 +32,9 @@ class SaveSystem:
             return  # 손상된 저장 파일은 무시하고 새로 시작
         self.special = int(data.get('special', 0))
         self.sensitivity = int(data.get('sensitivity', config.MOUSE_SENSITIVITY))
+        for ch, vol in data.get('volumes', {}).items():
+            if ch in self.volumes:
+                self.volumes[ch] = max(0.0, min(1.0, float(vol)))
         for uid, level in data.get('upgrades', {}).items():
             if uid in self.upgrades:
                 self.upgrades[uid] = int(level)
@@ -37,7 +42,8 @@ class SaveSystem:
     def save(self):
         with open(self.path, 'w', encoding='utf-8') as f:
             json.dump({'special': self.special, 'upgrades': self.upgrades,
-                       'sensitivity': self.sensitivity}, f, indent=2)
+                       'sensitivity': self.sensitivity, 'volumes': self.volumes},
+                      f, indent=2)
 
     # ── 설정 ─────────────────────────────────────────────
     def set_sensitivity(self, value):
@@ -45,6 +51,13 @@ class SaveSystem:
                                min(config.SENSITIVITY_MAX, int(value)))
         self.save()
         return self.sensitivity
+
+    def set_volume(self, channel, value):
+        """채널 음량(0~1) 설정 후 저장."""
+        if channel in self.volumes:
+            self.volumes[channel] = max(0.0, min(1.0, float(value)))
+            self.save()
+        return self.volumes.get(channel, 1.0)
 
     # ── 업그레이드 ────────────────────────────────────────
     @staticmethod
